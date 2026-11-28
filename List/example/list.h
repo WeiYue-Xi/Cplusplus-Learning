@@ -24,18 +24,22 @@ namespace XiYue
         {}
     };
 
-    // 普通迭代器：保存一个节点指针，可以移动，也可以修改节点里的元素。
-    template<class T>
+    // 一个模板生成两种迭代器，区别只在 Ref 和 Ptr 两个参数：
+    //   Ref = T&,       Ptr = T*        → iterator        可读可写
+    //   Ref = const T&, Ptr = const T*  → const_iterator  只读
+    // 两种迭代器的移动方式完全一样，所以不必写两份重复代码。
+    template<class T, class Ref, class Ptr>
     struct _list_iterator
     {
         typedef list_node<T> Node;
+        typedef _list_iterator<T, Ref, Ptr> Self;   // 自身类型，下面会反复用到
 
         // 给标准算法看的类型信息；先理解下面的操作，再回来看这里。
         typedef std::bidirectional_iterator_tag iterator_category;
-        typedef T value_type;
+        typedef T value_type;           // 注意：永远是 T，不带 const
         typedef std::ptrdiff_t difference_type;
-        typedef T* pointer;
-        typedef T& reference;
+        typedef Ptr pointer;            // 决定 it-> 返回什么指针
+        typedef Ref reference;          // 决定 *it 能不能被赋值
 
         Node* _node; // 当前所在的节点
 
@@ -43,22 +47,25 @@ namespace XiYue
             :_node(node)
         {}
 
-        // *it：取出当前元素。返回引用，所以 *it = 10 能修改原元素。
+        // *it：取出当前元素。
+        // Ref 是 T& 时返回可写引用，*it = 10 能改原元素；
+        // Ref 是 const T& 时返回只读引用，*it = 10 直接编译报错。
         // 末尾的 const 只表示这个操作不会改变迭代器的位置。
-        T& operator*() const
+        Ref operator*() const
         {
             return _node -> _data;
         }
 
         // it->member：返回当前元素的地址，再由指针访问它的成员。
-        T* operator->() const
+        // 用 std::addressof 而不是 &，可以避开元素类型重载了 operator& 的情况。
+        Ptr operator->() const
         {
             return std::addressof(_node -> _data);
         }
 
         // ++it：先走到下一个节点，再返回移动后的迭代器本身。
         // this 指向迭代器对象，*this 就是这个迭代器本身，不是节点里的元素。
-        _list_iterator& operator++()
+        Self& operator++()
         {
             _node = _node -> _next;
             return *this;
@@ -66,102 +73,35 @@ namespace XiYue
 
         // it++：保存旧位置，移动自己，返回旧位置的副本。
         // int 是区分前置和后置写法的占位参数，不代表移动的步数。
-        _list_iterator operator++(int)
+        Self operator++(int)
         {
-            _list_iterator old = *this;
+            Self old = *this;
             ++(*this);
             return old;
         }
 
         // --it：走到前一个节点，返回移动后的自己。
-        _list_iterator& operator--()
+        Self& operator--()
         {
             _node = _node -> _prev;
             return *this;
         }
 
         // it--：向前走，但返回移动之前的副本。
-        _list_iterator operator--(int)
+        Self operator--(int)
         {
-            _list_iterator old = *this;
+            Self old = *this;
             --(*this);
             return old;
         }
 
         // 比较的是节点位置，不是元素的值。
-        bool operator==(const _list_iterator& it) const
+        bool operator==(const Self& it) const
         {
             return _node == it._node;
         }
 
-        bool operator!=(const _list_iterator& it) const
-        {
-            return _node != it._node;
-        }
-    };
-
-    // 只读迭代器：移动方式相同，取出的元素只能读，不能修改。
-    template<class T>
-    struct _list_const_iterator
-    {
-        typedef list_node<T> Node;
-
-        typedef std::bidirectional_iterator_tag iterator_category;
-        typedef T value_type;
-        typedef std::ptrdiff_t difference_type;
-        typedef const T* pointer;
-        typedef const T& reference;
-
-        const Node* _node;
-
-        _list_const_iterator(const Node* node = nullptr)
-            :_node(node)
-        {}
-
-        // 返回 const T&：可以读取 *it，但不能写 *it = 10。
-        const T& operator*() const
-        {
-            return _node -> _data;
-        }
-
-        const T* operator->() const
-        {
-            return std::addressof(_node -> _data);
-        }
-
-        // 只读限制的是元素，迭代器自己仍然可以前进、后退。
-        _list_const_iterator& operator++()
-        {
-            _node = _node -> _next;
-            return *this;
-        }
-
-        _list_const_iterator operator++(int)
-        {
-            _list_const_iterator old = *this;
-            ++(*this);
-            return old;
-        }
-
-        _list_const_iterator& operator--()
-        {
-            _node = _node -> _prev;
-            return *this;
-        }
-
-        _list_const_iterator operator--(int)
-        {
-            _list_const_iterator old = *this;
-            --(*this);
-            return old;
-        }
-
-        bool operator==(const _list_const_iterator& it) const
-        {
-            return _node == it._node;
-        }
-
-        bool operator!=(const _list_const_iterator& it) const
+        bool operator!=(const Self& it) const
         {
             return _node != it._node;
         }
@@ -175,8 +115,9 @@ namespace XiYue
         Node* _head;
 
     public:
-        typedef _list_iterator<T> iterator;             // 可读可写
-        typedef _list_const_iterator<T> const_iterator; // 只读
+        // 同一个模板，换两个类型参数就得到两种迭代器
+        typedef _list_iterator<T, T&, T*> iterator;                 // 可读可写
+        typedef _list_iterator<T, const T&, const T*> const_iterator; // 只读
 
         list()
         {
