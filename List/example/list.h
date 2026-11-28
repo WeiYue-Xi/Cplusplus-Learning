@@ -178,6 +178,36 @@ namespace XiYue
             _head -> _prev = newNode;
         }
 
+        // 在 pos 位置之前插入 x，返回指向新元素的迭代器。
+        // pos 可以传 end()，表示插到末尾；空表时 begin() 就等于 end()。
+        iterator insert(iterator pos, const T& x)
+        {
+            Node* cur = pos._node;          // 插入位置上的节点
+            Node* prev = cur -> _prev;      // 它的前一个节点
+            Node* newNode = new Node(x);    // 新节点先把自己的两个指针接好
+
+            newNode -> _prev = prev;
+            newNode -> _next = cur;
+            prev -> _next = newNode;        // 再让左右两个节点指向新节点
+            cur -> _prev = newNode;
+
+            return iterator(newNode);       // 返回新元素的位置
+        }
+
+        // 删除 pos 位置上的元素，返回它后面那个位置；pos 不能是 end()
+        iterator erase(iterator pos)
+        {
+            Node* cur = pos._node;
+            Node* prev = cur -> _prev;
+            Node* next = cur -> _next;      // 先记住下一个节点
+
+            prev -> _next = next;           // 前后两个节点跨过 cur 直接相连
+            next -> _prev = prev;
+            delete cur;                     // 最后才释放 cur：顺序反了就取不到 next 了
+
+            return iterator(next);          // 返回被删元素的下一位置
+        }
+
 
     };
 }
