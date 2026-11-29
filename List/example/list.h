@@ -158,6 +158,25 @@ namespace XiYue
             }
         }
 
+        // 拷贝赋值：先清掉自己原有的元素，再把源表的元素逐个复制过来。
+        // 如果只写 _head = lt._head（浅拷贝），三个后果：
+        //   1. 自己原来的那串节点没人 delete，泄漏
+        //   2. 两个对象指向同一串节点，析构时重复释放
+        //   3. 语句结束时临时对象析构，把刚交过来的节点也删了
+        list& operator=(const list& lt)
+        {
+            if (this != &lt)             // 自赋值 a = a 必须跳过，否则 clear() 会把源数据删光
+            {
+                clear();                // 先释放自己的元素，保留哨兵
+
+                for (const_iterator it = lt.begin(); it != lt.end(); ++it)
+                {
+                    push_back(*it);     // 每个元素都新建节点，和源表互不相干
+                }
+            }
+            return *this;               // 支持 a = b = c 连写
+        }
+
         // 析构：先清空所有元素节点，再释放哨兵自己
         ~list()
         {
