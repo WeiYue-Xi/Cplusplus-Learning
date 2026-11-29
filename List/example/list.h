@@ -114,6 +114,7 @@ namespace XiYue
         typedef list_node<T> Node;
     private:
         Node* _head;
+        std::size_t _size = 0;   // 当前元素个数：在 insert/erase 里成对维护，size() 才能是 O(1)
 
     public:
         // 同一个模板，换两个类型参数就得到两种迭代器
@@ -209,6 +210,14 @@ namespace XiYue
             return const_iterator(_head);
         }
 
+        // 元素个数：直接返回维护好的计数器，O(1)
+        // 如果不用计数器，写成 std::distance(begin(), end()) 也能算出来，
+        // 但那是 O(n)——链表没有随机访问，只能一步步走
+        std::size_t size() const
+        {
+            return _size;
+        }
+
         // 在 pos 位置之前插入 x，返回指向新元素的迭代器。
         // pos 可以传 end()，表示插到末尾；空表时 begin() 就等于 end()。
         iterator insert(iterator pos, const T& x)
@@ -222,6 +231,7 @@ namespace XiYue
             prev -> _next = newNode;        // 再让左右两个节点指向新节点
             cur -> _prev = newNode;
 
+            ++_size;                        // 结构变了，计数跟着变
             return iterator(newNode);       // 返回新元素的位置
         }
 
@@ -236,6 +246,7 @@ namespace XiYue
             next -> _prev = prev;
             delete cur;                     // 最后才释放 cur：顺序反了就取不到 next 了
 
+            --_size;                        // 结构变了，计数跟着变
             return iterator(next);          // 返回被删元素的下一位置
         }
 
