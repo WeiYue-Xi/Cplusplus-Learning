@@ -5,6 +5,7 @@
 #ifndef LIST_LIST_H
 #define LIST_LIST_H
 #include <cstddef>      // std::ptrdiff_t
+#include <initializer_list> // std::initializer_list
 #include <iterator>     // std::bidirectional_iterator_tag
 #include <memory>       // std::addressof
 
@@ -126,17 +127,41 @@ namespace XiYue
             _head -> _prev = _head;
         }
 
-        // 析构：用迭代器从头走到尾，逐个释放节点，最后释放哨兵自己
+        // 用 {1, 2, 3} 这种列表来构造：list<int> a{1, 2, 3};
+        // initializer_list 只是一个"只读视图"，元素存在调用方的临时数组里，
+        // 所以这里必须逐个 push_back 复制到自己新建的节点中
+        list(std::initializer_list<T> il)
+        {
+            _head = new Node;
+            _head -> _next = _head;
+            _head -> _prev = _head;
+
+            for (const T& x : il)
+            {
+                push_back(x);
+            }
+        }
+
+        // 拷贝构造：新对象先建好自己的哨兵，再逐个复制源表的元素，每个元素都是新节点。
+        // 绝对不能只写 _head = lt._head —— 那样两个对象共用同一串节点，
+        // 析构时会 delete 同一批内存两次（这就是浅拷贝的后果）
+        list(const list& lt)
+        {
+            _head = new Node;
+            _head -> _next = _head;
+            _head -> _prev = _head;
+
+            // 源对象是 const 引用，所以这里拿到的是 const_iterator
+            for (const_iterator it = lt.begin(); it != lt.end(); ++it)
+            {
+                push_back(*it);
+            }
+        }
+
+        // 析构：先清空所有元素节点，再释放哨兵自己
         ~list()
         {
-            iterator it = begin();
-            while (it != end())
-            {
-                iterator next = it;     // 先存好下一个位置
-                ++next;                 // ++ 只改 _node，不会碰要被删的节点
-                delete it._node;         // 释放当前节点
-                it = next;              // 迭代器前进：此时它已经不是悬空的了
-            }
+            clear();
             delete _head;
             _head = nullptr;
         }
@@ -163,19 +188,6 @@ namespace XiYue
         const_iterator end() const
         {
             return const_iterator(_head);
-        }
-
-        void push_back(const T& x)
-        {
-            Node* newNode = new Node(x);
-            Node* tail = _head -> _prev;
-
-            tail -> _next = newNode;
-
-            newNode -> _prev = tail;
-            newNode -> _next = _head;
-
-            _head -> _prev = newNode;
         }
 
         // 在 pos 位置之前插入 x，返回指向新元素的迭代器。
@@ -206,6 +218,45 @@ namespace XiYue
             delete cur;                     // 最后才释放 cur：顺序反了就取不到 next 了
 
             return iterator(next);          // 返回被删元素的下一位置
+        }
+
+        // 尾插：就是在 end() 之前插入。四行指针接线只在 insert 里写一次
+        void push_back(const T& x)
+        {
+            insert(end(), x);
+        }
+
+        // 头插：就是在 begin() 之前插入
+        void push_front(const T& x)
+        {
+            insert(begin(), x);
+        }
+
+        // 尾删：end() 是哨兵位，先 -- 一次退到最后一个元素，再删它
+        // 空表调用属于未定义行为：--it 会退到哨兵，接着就把哨兵删了
+        void pop_back()
+        {
+            iterator it = end();
+            --it;
+            erase(it);
+        }
+
+        // 头删：第一个元素就是 begin()
+        // 同样是空表调用属于未定义行为
+        void pop_front()
+        {
+            erase(begin());
+        }
+
+        // 清空所有元素，但保留哨兵位：清空后这个 list 对象还能继续用
+        // 注意清的是"元素节点"，哨兵不算元素，所以 end() 一直有效
+        void clear()
+        {
+            iterator it = begin();
+            while (it != end())
+            {
+                it = erase(it);     // erase 返回下一个位置，接住它才能继续遍历
+            }
         }
 
 
