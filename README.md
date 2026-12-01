@@ -74,7 +74,10 @@ Cplusplus-Learning/
 └── Stack_queue/
     ├── README.md
     ├── CMakeLists.txt
-    └── main.cpp
+    ├── main.cpp
+    └── src/
+        ├── stack.h
+        └── queue.h
 ```
 
 ## 使用方式
@@ -88,7 +91,7 @@ Cplusplus-Learning/
 - `CPPString` 包含 STL、`std::string` 与 `auto` 笔记，`main.cpp` 是本章练习入口；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器。
 - `Vector` 包含 `std::vector` 笔记与示例代码，`main.cpp` 是本章练习入口，演示构造、范围 for 与 `std::find`；该章同样沿用本地 IDE 工程习惯，`CMakeLists.txt`、`.idea/`、`cmake-build-*` 等本地生成的文件由该章 `.gitignore` 排除。正文完整示例用到 C++20 的 `std::erase_if`，需要支持 C++20 的编译器，按[该章 README](Vector/README.md#13-完整示例)中的命令行编译即可。
 - `List` 包含 `std::list` 笔记，`main.cpp` 是本章练习入口，目前仅有头文件与空的 `main()`；提交时只保留 `main.cpp` 与 `CMakeLists.txt`，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
-- `Stack_queue` 为栈和队列章节，`main.cpp` 是本章练习入口（当前演示 `std::stack` 的压栈、读取栈顶与出栈）；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
+- `Stack_queue` 为栈和队列章节，包含容器适配器学习笔记、[src/stack.h](Stack_queue/src/stack.h) 与 [src/queue.h](Stack_queue/src/queue.h) 中的 `XY::stack` / `XY::queue` 适配器实现，以及 `main.cpp` 测试入口；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
 - 每个章节保留自己的 `.gitignore`；仓库根目录忽略常见的本地构建产物和 IDE 配置。
 
 ## 仓库来源与历史
