@@ -1,5 +1,7 @@
 # C++ 栈和队列（Stack & Queue）学习笔记
 
+> 本文整理 C++20 STL 中容器适配器（`std::stack`、`std::queue`、`std::priority_queue`）以及默认底层容器 `std::deque` 的核心原理、常用接口与模拟实现。
+
 ---
 
 ## 1. 什么是容器适配器？
@@ -69,7 +71,7 @@ int main()
 }
 ```
 
-输出结果为：`4 2 3 1 `。
+输出结果为：`4 2 3 1`。
 
 ---
 
@@ -110,7 +112,7 @@ int main()
 }
 ```
 
-输出结果为：`1 2 3 `。
+输出结果为：`1 2 3`。
 
 ---
 
@@ -162,17 +164,69 @@ int main()
 
 ---
 
-## 6. 为什么 `stack` 和 `queue` 默认选用 `std::deque`？
+## 6. `std::deque` 详解与选型原因
 
-`std::deque`（双端队列）由多段定长连续缓冲区（chunk）以及一个中控指针数组构成，既支持头尾 $O(1)$ 插入/删除，又不需要像 `std::vector` 那样在扩容时重新分配一整块连续内存并搬移全部已有元素。
+`std::deque`（Double-Ended Queue，**双端队列**，头文件 `<deque>`）是 C++ STL 中的序列式容器，支持在**头部和尾部以 $O(1)$ 时间复杂度增删**，同时支持 `[]` 随机访问。
+
+### 6.1 底层结构：中控数组 + 分段连续缓冲区
+
+与 `std::vector`（整块连续）和 `std::list`（离散节点）不同，`std::deque` 采用**假想连续、物理分段连续**的存储方式（以经典 SGI STL / `libstdc++` 实现为例）：
+
+- **缓冲区（Buffer / Chunk）**：多个固定大小的连续小数组，用于实际存放元素。
+- **中控数组（`map`）**：一个存放指针的动态数组，每个槽位指向一段缓冲区；初始分配的缓冲区指针通常放在 `map` 的**中间位置**，方便向前后双向扩展。
+
+```text
+中控数组 map（指针数组，T**）
+         ... [ nullptr | ptr0 | ptr1 | ptr2 | nullptr ] ...
+                           |      |      |
+                           v      v      v
+缓冲区 0（从后往前填）:  [ _ ,  _ , 10, 20 ]   <-- start 指向 10
+缓冲区 1（填满）:        [ 30, 40, 50, 60 ]
+缓冲区 2（从前往后填）:  [ 70, 80,  _ ,  _ ]   <-- finish 指向 80 后一格
+```
+
+### 6.2 迭代器设计
+
+由于分段内存跨段时不能只靠 `++ptr` 前进，`deque` 的迭代器在经典实现中封装了 **4 个指针**，并用 `start`、`finish` 两个迭代器标定整个区间 `[start, finish)`：
+
+- `cur`：当前指向的数据元素。
+- `first`：当前所在缓冲区的起始地址。
+- `last`：当前所在缓冲区的末尾哨兵。
+- `node`：指向中控数组 `map` 中保存当前缓冲区地址的槽位（`T**`）。
+
+当 `++it` 使 `cur == last` 时，通过 `++node` 跳到下一段缓冲区的 `first`；`--it` 遇到 `cur == first` 时，通过 `--node` 跳到前一段缓冲区的 `last - 1`。
+
+### 6.3 头尾操作、扩容与随机访问
+
+- **头插 / 尾插（$O(1)$）**：当前端/尾端缓冲区还有空位时直接构造；填满后只需新申请一段缓冲区挂到 `map` 前端或后端，无需搬移已有元素。
+- **头删 / 尾删（$O(1)$）**：移动 `start` 或 `finish` 并析构元素，整段缓冲区为空时才释放。
+- **中控数组扩容**：`map` 槽位用尽时，只需重新分配更大的**指针数组**并拷贝各段指针（不搬移任何实际数据元素），扩容代价远低于 `std::vector`。
+- **随机访问 `dq[i]`**：理论上为 $O(1)$，但需要“计算相对 `start` 的总偏移量 → 定位第几段与段内偏移 → 两次寻址”，实际速度慢于 `std::vector`。
+
+### 6.4 为什么 `stack` 和 `queue` 默认选用 `std::deque`？
+
+| 维度 | `std::vector` | `std::deque` | `std::list` |
+| --- | --- | --- | --- |
+| 头插 / 头删 | $O(N)$ | **$O(1)$** | **$O(1)$** |
+| 尾插 / 尾删 | 均摊 $O(1)$ | **$O(1)$** | **$O(1)$** |
+| 中间插入 / 删除 | $O(N)$ | $O(N)$ | **$O(1)$**（给定位置） |
+| 随机访问 `[]` | **$O(1)$（最快）** | $O(1)$（较慢） | 不支持 |
+| 扩容代价 | 较高（搬移全部元素） | **极低（只扩中控指针数组）** | 无扩容 |
+| CPU 缓存友好度 | **最高** | 较高（段内连续） | 较差（节点分散） |
 
 1. **对比 `std::vector`**：
    - `vector` 扩容时存在整块拷贝/移动开销；`deque` 只需新增一段缓冲区并更新中控数组。
-   - `queue` 需要头删（`pop_front`），`vector` 头部删除时间复杂度为 $O(N)$，而 `deque` 为 $O(1)$。
+   - `queue` 需要头删（`pop_front`），`vector` 头部删除时间复杂度为 $O(N)$（且标准库 `vector` 未提供 `pop_front`），而 `deque` 为 $O(1)$。
 2. **对比 `std::list`**：
    - `list` 每次插入都要单独动态分配节点，指针开销大、内存不连续，CPU 缓存局部性较差；`deque` 缓冲区内部连续，缓存命中率更高、内存碎片更少。
 3. **扬长避短**：
-   - `deque` 的短板在于中间位置插入/删除较慢、随机访问比 `vector` 多一次中控寻址，但 `stack` 和 `queue` 只访问两端且不提供随机访问，恰好完全避开了这些短板。
+   - `deque` 的短板在于中间位置插入/删除较慢（$O(N)$）、随机访问不如 `vector` 快，但 `stack` 和 `queue` 只访问两端且不提供随机访问，正好完全避开了这些短板。
+
+### 6.5 局限性与迭代器失效
+
+- **中间插入 / 删除较慢**：需要向较短一端成片移动元素（$O(N)$），且会导致所有迭代器、指针和引用失效。
+- **头尾插入**：会使所有迭代器失效，但不会使指向已有元素的指针和引用失效。
+- **高频遍历与排序场景**：通常建议直接使用 `std::vector`（或将数据拷贝到 `vector` 后再排序）。
 
 ---
 
@@ -190,11 +244,11 @@ namespace my_stl
     class stack
     {
     public:
-        void push(const T& x) { _con.push_back(x); }
-        void pop()            { _con.pop_back(); }
-        T& top()              { return _con.back(); }
-        const T& top() const  { return _con.back(); }
-        bool empty() const    { return _con.empty(); }
+        void push(const T& x)    { _con.push_back(x); }
+        void pop()               { _con.pop_back(); }
+        T& top()                 { return _con.back(); }
+        const T& top() const     { return _con.back(); }
+        bool empty() const       { return _con.empty(); }
         std::size_t size() const { return _con.size(); }
 
     private:
@@ -205,13 +259,13 @@ namespace my_stl
     class queue
     {
     public:
-        void push(const T& x) { _con.push_back(x); }
-        void pop()            { _con.pop_front(); }
-        T& front()            { return _con.front(); }
-        const T& front() const { return _con.front(); }
-        T& back()             { return _con.back(); }
-        const T& back() const { return _con.back(); }
-        bool empty() const    { return _con.empty(); }
+        void push(const T& x)    { _con.push_back(x); }
+        void pop()               { _con.pop_front(); }
+        T& front()               { return _con.front(); }
+        const T& front() const   { return _con.front(); }
+        T& back()                { return _con.back(); }
+        const T& back() const    { return _con.back(); }
+        bool empty() const       { return _con.empty(); }
         std::size_t size() const { return _con.size(); }
 
     private:
