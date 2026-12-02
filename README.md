@@ -15,6 +15,7 @@ C++ 学习笔记与练习代码，按学习阶段整理。
 | 7 | STL 与 vector：动态数组、容量管理、插入删除、迭代器失效与扩容 | [Vector](Vector/README.md) |
 | 8 | STL 与 list：双向链表、节点结构、头尾插入删除、splice/merge/sort/unique、迭代器稳定性 | [List](List/README.md) |
 | 9 | 栈和队列（Stack & Queue）：`std::stack`、`std::queue` 基本操作与练习 | [Stack_queue](Stack_queue/README.md) |
+| 10 | 优先级队列（Priority Queue）：`std::priority_queue` 初始化工程与练习 | [priority_queue](priority_queue/README.md) |
 
 ## 目录结构
 
@@ -71,13 +72,18 @@ Cplusplus-Learning/
 │   ├── README.md
 │   ├── CMakeLists.txt
 │   └── main.cpp
-└── Stack_queue/
+├── Stack_queue/
+│   ├── README.md
+│   ├── CMakeLists.txt
+│   ├── main.cpp
+│   └── src/
+│       ├── stack.h
+│       └── queue.h
+└── priority_queue/
     ├── README.md
     ├── CMakeLists.txt
     ├── main.cpp
-    └── src/
-        ├── stack.h
-        └── queue.h
+    └── .gitignore
 ```
 
 ## 使用方式
@@ -92,6 +98,7 @@ Cplusplus-Learning/
 - `Vector` 包含 `std::vector` 笔记与示例代码，`main.cpp` 是本章练习入口，演示构造、范围 for 与 `std::find`；该章同样沿用本地 IDE 工程习惯，`CMakeLists.txt`、`.idea/`、`cmake-build-*` 等本地生成的文件由该章 `.gitignore` 排除。正文完整示例用到 C++20 的 `std::erase_if`，需要支持 C++20 的编译器，按[该章 README](Vector/README.md#13-完整示例)中的命令行编译即可。
 - `List` 包含 `std::list` 笔记，`main.cpp` 是本章练习入口，目前仅有头文件与空的 `main()`；提交时只保留 `main.cpp` 与 `CMakeLists.txt`，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
 - `Stack_queue` 为栈和队列章节，包含容器适配器学习笔记、[src/stack.h](Stack_queue/src/stack.h) 与 [src/queue.h](Stack_queue/src/queue.h) 中的 `XY::stack` / `XY::queue` 适配器实现，以及 `main.cpp` 测试入口；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
+- `priority_queue` 为优先级队列章节，目前为初始工程骨架（`CMakeLists.txt`、`main.cpp` 与空 `README.md`）；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由章节与仓库根目录 `.gitignore` 排除。
 - 每个章节保留自己的 `.gitignore`；仓库根目录忽略常见的本地构建产物和 IDE 配置。
 
 ## 仓库来源与历史
@@ -103,6 +110,6 @@ Cplusplus-Learning/
 | `CppOutset/` | [WeiYue-Xi/CppOutset](https://github.com/WeiYue-Xi/CppOutset) | `c0df33c` |
 | `Classes_And_Objects/` | [WeiYue-Xi/Classes_And_Objects](https://github.com/WeiYue-Xi/Classes_And_Objects) | `67c1e80` |
 
-`Templates/`、`CPPString/`、`Vector/`、`List/`、`Stack_queue/` 为后续直接在本仓库新增的章节，不经过 subtree 导入。
+`Templates/`、`CPPString/`、`Vector/`、`List/`、`Stack_queue/`、`priority_queue/` 为后续直接在本仓库新增的章节，不经过 subtree 导入。
 
 源码和笔记保留在各自目录，类和对象笔记中的图片使用仓库内的相对路径。历史提交中的路径仍为原仓库路径，可通过 `git log --all --graph --oneline` 查看完整的合并历史。
