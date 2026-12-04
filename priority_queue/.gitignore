@@ -14,6 +14,7 @@ CMakeUserPresets.json
 .idea/
 .vscode/
 .vs/
+.workbuddy/
 *.iml
 .DS_Store
 Thumbs.db
