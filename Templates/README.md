@@ -278,6 +278,60 @@ int value = MakeValue<int>();
 
 `T` 没有出现在可供推导的函数形参中，编译器无法仅凭这个调用确定它。返回值赋给什么类型的变量，不会反过来决定这里的模板实参。
 
+### 3.6 转发引用（`T&&`）与引用折叠
+
+当函数模板参数直接写成 `T&&`（且 `T` 是待推导的模板参数）时，它不是普通的右值引用，而是**转发引用（Forwarding Reference，也常称万能引用）**，既可以接收左值，也可以接收右值：
+
+```cpp
+#include <utility>
+
+template<class T>
+void ForwardValue(T&& value)
+{
+    // 使用 std::forward<T>(value) 可按原有左值/右值属性继续转发
+}
+```
+
+这里的推导遵循特殊的规则与**引用折叠**：
+
+```cpp
+int x = 10;
+ForwardValue(x);   // 传入左值：T 推导为 int&，T&& 折叠为 int&
+ForwardValue(10);  // 传入右值：T 推导为 int，T&& 为 int&&
+```
+
+引用折叠规则可以记为“有左值引用即折叠为左值引用”：`T& &`、`T& &&`、`T&& &` 都折叠为 `T&`，只有 `T&& &&` 折叠为 `T&&`。
+
+注意一旦加上 `const`（如 `const T&&`）或外层包装（如 `Box<T>&&`），就不再是转发引用，而只能绑定右值。
+
+### 3.7 推导的常见限制
+
+1. **默认函数实参不参与模板实参推导**：
+
+```cpp
+template<class T>
+void PrintOrDefault(T value = 0) {}
+
+// PrintOrDefault();      // 错误：不能从默认实参 0 推导出 T = int
+PrintOrDefault<int>();    // 可以：显式指定 T
+PrintOrDefault(10);       // 可以：从实参 10 推导 T = int
+```
+
+2. **花括号初始化列表不能直接推导通用的 `T`**：
+
+```cpp
+#include <initializer_list>
+
+template<class T>
+void TakeValue(T value) {}
+
+template<class T>
+void TakeList(std::initializer_list<T> list) {}
+
+// TakeValue({1, 2, 3});  // 错误：通用 T 无法直接从 {1, 2, 3} 推导类型
+TakeList({1, 2, 3});      // 可以：形参为 initializer_list<T>，推导 T = int
+```
+
 ## 4. 显式指定模板实参
 
 ### 4.1 基本用法
@@ -429,6 +483,15 @@ extern template int Add<int>(const int&, const int&);
 
 它用于抑制相应的隐式实例化，通常与其他翻译单元中的显式实例化定义配合，集中生成某些模板版本。
 
+类模板同样支持显式实例化定义和声明：
+
+```cpp
+template class Box<int>;         // 显式实例化定义：会实例化该类模板的所有成员函数
+extern template class Box<int>;  // 显式实例化声明：抑制本翻译单元的隐式实例化
+```
+
+与普通按需实例化不同，类模板的显式实例化定义会强制实例化它的所有成员函数，因此要求模板实参支持全部成员用到的操作。
+
 ### 5.4 常用术语对照
 
 | 概念 | 示例 | 主要作用 |
@@ -497,7 +560,9 @@ Add(10, 5.5);  // 在本节这组重载中，选择普通函数，结果为 15
 
 模板中的同一个 `T` 无法同时推导为 `int` 和 `double`，因此该模板不能提供可用候选。普通函数仍可以通过把 `5.5` 转为 `int` 完成调用。
 
-这也说明：一个模板候选推导失败，不等于整个调用一定失败；还要检查其他重载。
+这背后体现了 C++ 重载决议中的一条重要规则——**SFINAE（Substitution Failure Is Not An Error，替换失败不是错误）**：当编译器尝试将模板实参替换进函数模板的签名（返回类型、形参列表等直接上下文）时，如果推导或替换失败，编译器只会将该模板从候选列表中静默移除，继续考察其他重载，而不会立刻报错。
+
+需要注意的是，SFINAE 只保护函数签名等**直接上下文**中的替换失败；如果候选被选中后，在实例化**函数体内部**才发生类型错误，依然会触发编译错误。
 
 ### 6.6 函数模板本身也可以重载
 
@@ -662,6 +727,134 @@ Stack<int> a(8);  // 可以：直接指定元素类型
 // Stack b(8);   // 错误：8 只说明容量，无法推导 T
 ```
 
+如果希望把某些特定构造参数映射到指定类型，也可以在类外显式提供**推导指引（Deduction Guide）**：
+
+```cpp
+#include <string>
+
+Box(const char*) -> Box<std::string>;  // 传入字符串字面量时，推导为 Box<std::string> 而非 Box<const char*>
+```
+
+### 7.6 类模板的静态成员
+
+类模板可以包含静态成员变量或静态成员函数。**每个类模板特化都拥有自己独立的一份静态成员**，不同特化之间互不共享：
+
+```cpp
+template<class T>
+class Counter
+{
+public:
+    static int count;
+};
+
+template<class T>
+int Counter<T>::count = 0;  // 类外定义静态成员变量
+```
+
+调用示例：
+
+```cpp
+Counter<int>::count = 5;
+Counter<double>::count = 10;  // 与 Counter<int>::count 是两个不同的变量
+```
+
+从 C++17 起，也可以使用 `inline static int count = 0;` 直接在类内定义并初始化，无需再写类外定义。
+
+### 7.7 成员函数模板
+
+类模板的成员函数（或普通类的成员函数）自身也可以带有独立的模板参数。例如，7.2 节提到 `Box<int>` 与 `Box<double>` 默认无法互相赋值；通过成员函数模板可以实现跨类型构造：
+
+```cpp
+template<class T>
+class Box
+{
+public:
+    explicit Box(const T& value)
+        : _value(value)
+    {
+    }
+
+    template<class U>
+    Box(const Box<U>& other)
+        : _value(static_cast<T>(other.Get()))
+    {
+    }
+
+    const T& Get() const { return _value; }
+
+private:
+    T _value;
+};
+```
+
+调用示例：
+
+```cpp
+Box<int> a(10);
+Box<double> b(a);  // 调用成员函数模板，T 为 double，U 推导为 int
+```
+
+这里有两点需要注意：
+
+- 如果成员函数模板放在类外定义，必须同时写出类模板和成员函数模板两层 `template<...>` 参数列表（如 `template<class T> template<class U> Box<T>::Box(const Box<U>& other)`）。
+- **模板构造函数不会替代或抑制编译器生成的默认拷贝构造函数**；当两边类型完全相同时，编译器仍优先使用非模板的拷贝构造函数。
+- `Box<double>` 与 `Box<int>` 是不同的类型，彼此之间不能直接访问对方的 `private` 成员，因此上例通过 `other.Get()` 读取值（或在类内声明 `template<class> friend class Box;`）。
+
+### 7.8 类模板与友元
+
+在类模板中声明友元（例如重载流输出运算符 `operator<<`）时，常见做法有两种：
+
+1. **在类模板内部直接定义友元函数**（最简单、最不易出错）：
+
+```cpp
+#include <iostream>
+
+template<class T>
+class Box
+{
+public:
+    explicit Box(const T& value) : _value(value) {}
+
+    friend std::ostream& operator<<(std::ostream& os, const Box<T>& box)
+    {
+        return os << box._value;
+    }
+
+private:
+    T _value;
+};
+```
+
+每次实例化 `Box<T>` 时，都会同步生成对应版本的普通非模板函数 `operator<<(std::ostream&, const Box<T>&)`，避免在类外匹配模板参数时出现链接找不到定义的问题。
+
+2. **将函数模板声明为友元**：
+
+如果友元定义在类外，需要先前置声明类模板和函数模板，再在类内写 `friend std::ostream& operator<< <T>(std::ostream&, const Box<T>&);`（注意函数名后的 `<T>` 表示只与同类型特化建立“一对一”友元关系）。
+
+### 7.9 别名模板（`using`）
+
+可以使用 `using` 为类模板定义带有默认或部分固定参数的**别名模板**，简化复杂模板类型的书写：
+
+```cpp
+template<class K, class V>
+struct Pair
+{
+    K first;
+    V second;
+};
+
+template<class V>
+using IntKeyPair = Pair<int, V>;
+```
+
+调用示例：
+
+```cpp
+IntKeyPair<double> item{1, 3.5};  // 等价于 Pair<int, double>
+```
+
+别名模板只是原类型的别名，不会创建新类型；此外，`typedef` 不能直接模板化，必须使用 `using`。
+
 ## 8. 用栈的存储结构理解类模板
 
 下面的简化结构用于观察类型参数如何作用于成员和资源管理：
@@ -778,7 +971,40 @@ std::size_t runtimeCount = 4;
 
 即使运行时变量当前的值也是 `4`，也不能据此代替这里要求的编译期模板实参。
 
-### 9.3 默认模板实参
+并非所有类型都可以作为非类型模板参数：
+
+- 传统上主要支持**整型/枚举类型**、以及具有静态存储期/外部或内部链接的对象或函数**指针/引用**；不能直接把 `std::string` 或普通类对象当作非类型模板参数。
+- 从 **C++17** 起，可以使用 `auto` 占位，让编译器推导非类型模板参数的类型（如 `template<auto N>`）。
+- 从 **C++20** 起，放宽到支持浮点类型（如 `double`）以及满足特定条件的结构体字面量类型。
+
+### 9.3 模板模板参数
+
+除了接收类型和编译期值，模板参数本身还可以是**另一个模板**，称为**模板模板参数**：
+
+```cpp
+template<class T>
+class SimpleArray
+{
+public:
+    T data[4]{};
+};
+
+template<template<class> class Container, class T>
+struct Wrapper
+{
+    Container<T> items;
+};
+```
+
+调用示例：
+
+```cpp
+Wrapper<SimpleArray, int> w;  // Container 为 SimpleArray，T 为 int，items 类型为 SimpleArray<int>
+```
+
+在标准库中，像 `std::vector` 实际上有两个模板参数（元素类型和分配器，第二个有默认值）。如果希望模板模板参数兼容这类带有额外默认参数的模板，可以把形参写成可变参数形式：`template<template<class...> class Container, class T>`。
+
+### 9.4 默认模板实参
 
 ```cpp
 template<class T = int, std::size_t N = 4>
@@ -796,9 +1022,22 @@ Buffer<double> b;    // Buffer<double, 4>
 Buffer<double, 8> c; // Buffer<double, 8>
 ```
 
-对于这里的类模板参数列表，一旦某个普通模板参数具有默认实参，后面的普通参数也应提供默认实参。函数模板的默认参数规则有所不同，不能把这一规则直接套用到所有函数模板。
+对于类模板和别名模板，一旦某个非参数包的模板参数带有默认实参，它右侧的所有普通模板参数也必须有默认实参。
 
-### 9.4 默认模板实参与默认函数实参不同
+但**函数模板没有这个位置限制**：只要后续参数能够通过函数实参推导出来，带有默认实参的模板参数也可以放在前面：
+
+```cpp
+template<class Result = double, class T>
+Result Half(const T& x)
+{
+    return static_cast<Result>(x) / 2;
+}
+
+auto r1 = Half(5);       // T 推导为 int，Result 使用默认实参 double，返回 2.5
+auto r2 = Half<int>(5);  // Result 显式指定为 int，T 推导为 int，返回 2
+```
+
+### 9.5 默认模板实参与默认函数实参不同
 
 ```cpp
 template<class T = int>
@@ -879,6 +1118,30 @@ TypeInfo<int>::Name();      // 仍使用 int 的全特化，返回 "int"
 
 `TypeInfo<T*>` 限定了“模板实参必须符合指针形式”，但指向的类型仍由 `T` 表示。因此它是偏特化。
 
+偏特化不仅限于 `T*`，还可以匹配 `const` / 引用修饰（如 `TypeInfo<const T>`、`TypeInfo<T&>`），或者用于**只固定多参数模板中的部分参数、约束参数之间的关系**：
+
+```cpp
+template<class T, class U>
+struct PairType
+{
+    static const char* Name() { return "general pair"; }
+};
+
+template<class T>
+struct PairType<T, int>  // 固定第二个参数为 int
+{
+    static const char* Name() { return "second is int"; }
+};
+
+template<class T>
+struct PairType<T, T>    // 约束两个参数为相同类型
+{
+    static const char* Name() { return "same types"; }
+};
+```
+
+如果同时存在多个可匹配的偏特化（例如 `PairType<int, int>` 同时匹配 `<T, int>` 与 `<T, T>`），两者之间不存在谁更特化时，编译器会报二义性错误。
+
 ### 10.4 函数模板的特化与重载
 
 函数模板支持全特化。例如，为某个指定类型提供独立的返回结果：
@@ -906,6 +1169,16 @@ TypeName<int>();    // 使用全特化，返回 "int"
 
 全特化以 `template<>` 开始，并给出了专门的函数体；显式实例化定义则使用 `template` 加具体签名，复用已有模板的实现。
 
+需要注意一个工程上的链接细节：**函数模板本身在多个翻译单元中可以重复定义，但函数模板的全特化本质上是一个具体函数**。如果把带有函数体的函数模板全特化直接写在头文件中并被多个 `.cpp` 包含，未加 `inline` 会导致多重定义链接错误：
+
+```cpp
+template<>
+inline const char* TypeName<int>()
+{
+    return "int";
+}
+```
+
 函数模板**不支持偏特化**。需要按参数形式区分函数行为时，通常可以使用函数模板重载。
 
 前文中的两个 `Describe`：
@@ -919,6 +1192,33 @@ const char* Describe(T* value);
 ```
 
 它们是两个重载的函数模板，第二个不是第一个的偏特化。虽然写法都包含更具体的类型模式，但语言规则和选择机制不同。
+
+### 10.5 特化类模板的单个成员函数
+
+当某个特定类型只需要修改类模板中的**某一个成员函数**时，不必重写整个类模板的全特化，可以只特化该成员函数：
+
+```cpp
+#include <cstring>
+
+template<class T>
+class Box
+{
+public:
+    explicit Box(const T& value) : _value(value) {}
+    bool IsEqual(const T& other) const { return _value == other; }
+
+private:
+    T _value;
+};
+
+template<>
+inline bool Box<const char*>::IsEqual(const char* const& other) const
+{
+    return std::strcmp(_value, other) == 0;
+}
+```
+
+特化单个成员函数时，仍需满足签名与主模板替换后完全一致（注意 `const T&` 在 `T = const char*` 时替换结果是 `const char* const&`，而不是 `const char*&`）；如果在头文件中给出定义，同样需要加上 `inline`。
 
 ## 11. 模板定义的位置与类型检查
 
@@ -934,10 +1234,10 @@ const char* Describe(T* value);
 
 ### 11.2 模板错误不一定都等到调用时才出现
 
-模板中的检查可以粗略分成两类：
+模板的检查遵循**两阶段名称查找（Two-phase Name Lookup）**，可以粗略分成两类：
 
-- 不依赖模板参数的语法或名称等问题，通常在模板定义阶段就会被检查。
-- 依赖具体模板实参的操作，要在相应实例化过程中进一步检查。
+- **第一阶段（模板定义阶段）**：检查语法结构以及**不依赖模板参数**的名称和类型。
+- **第二阶段（模板实例化阶段）**：在模板实参确定后，再查找并检查**依赖模板参数**的名称与操作。
 
 例如：
 
@@ -998,19 +1298,64 @@ void UseValueType()
 
 它与 `template<typename T>` 中“声明类型模板参数”的用途不同；此处不能改写为 `class Container::value_type`。
 
+### 11.5 依赖模板名称与 `.template`
+
+类似地，当需要调用一个**依赖模板参数的对象上的成员函数模板**时，编译器在第一阶段无法确认该成员究竟是一个普通成员变量还是成员模板，可能会把后面的 `<` 当作小于号处理。这时需要在成员名前加上 `template` 关键字（即 `.template`、`->template` 或 `::template`）：
+
+```cpp
+template<class T>
+void CallTemplateMember(const T& obj)
+{
+    // obj.Convert<int>();          // 歧义：可能把 < 解析为小于运算符
+    obj.template Convert<int>();    // 明确告诉编译器 Convert 是一个模板
+}
+```
+
+### 11.6 继承类模板时的基类成员查找
+
+当一个派生类模板继承自依赖模板参数的基类模板时，直接写未限定的基类成员名往往会编译失败：
+
+```cpp
+template<class T>
+class Base
+{
+public:
+    void Helper() {}
+};
+
+template<class T>
+class Derived : public Base<T>
+{
+public:
+    void Run()
+    {
+        // Helper();        // 错误：第一阶段查找不会自动进入依赖基类 Base<T>
+        this->Helper();     // 方式 1：通过 this-> 标明是成员查找
+        Base<T>::Helper();  // 方式 2：显式加上基类作用域
+    }
+};
+```
+
+原因是基类 `Base<T>` 依赖模板参数 `T`（甚至以后可能存在 `Base<int>` 的全特化而改变成员），编译器在第一阶段定义检查时不会在未确定的基类中查找未限定名称。除了 `this->` 和 `Base<T>::`，也可以在派生类中写 `using Base<T>::Helper;` 将其引入作用域。
+
 ## 12. 常见误区
 
 | 误区 | 正确理解 |
 | --- | --- |
-| 模板就是简单的文本替换 | 模板具有作用域、类型检查、推导、重载决议等语言规则 |
+| 模板就是简单的文本替换 | 模板具有作用域、两阶段名称查找、推导、重载决议等语言规则 |
 | `template<class T>` 只能接收类类型 | 这里的 `class` 声明类型参数，也可以接收 `int` 等类型 |
 | 同一个 `T` 可以分别表示不同类型 | 一次具体实例化中，同一个 `T` 表示同一个类型 |
 | 两种实参能互相转换，就一定能推导成功 | 推导必须符合形参模式，不能把所有普通隐式转换当成推导规则 |
+| `T&&` 在函数模板中总是右值引用 | 当 `T` 为待推导参数时，`T&&` 是转发引用，传入左值会折叠为左值引用 |
+| 默认函数实参可以参与模板实参推导 | 默认函数实参不参与模板实参推导，省略实参时需显式指定或有默认模板实参 |
 | 指定 `<T>` 后所有实参都能传入 | 仍需满足具体参数类型的转换、引用绑定等要求 |
 | `Add<int>(...)` 就是显式实例化定义 | 这是显式指定模板实参的调用，仍可能触发隐式实例化 |
 | 普通函数始终优先 | 必须先比较可用性与匹配程度，条件相同时才适用相应优先规则 |
-| 类模板的不同特化可以自动互相赋值 | 它们是不同类型，需要相应的转换或赋值操作 |
-| 类模板可以始终省略模板实参 | 只有满足推导条件或其他相应规则时才可以 |
+| 类模板的不同特化可以自动互相赋值 | 它们是不同类型，需要相应的转换、赋值操作或成员函数模板 |
+| 模板构造函数会替代默认拷贝构造函数 | 模板构造函数不会抑制默认拷贝构造函数的生成，同类型拷贝仍优先走非模板版本 |
+| 类模板可以始终省略模板实参 | 只有满足 CTAD 推导条件或有默认模板实参时才可以 |
 | 模板支持任何类型 | 类型必须支持模板实际使用的操作 |
 | 函数模板可以偏特化 | 函数模板不支持偏特化，可以考虑重载 |
+| 函数模板全特化放头文件不会重定义 | 函数模板全特化本质上是具体函数，写在头文件中多处包含需加 `inline` |
+| 派生类模板中可以直接写依赖基类的成员名 | 需使用 `this->`、`Base<T>::` 或 `using` 声明引入 |
 | 模板定义只能写在头文件 | 常见原因是实例化需要看到定义，显式实例化等设计也可采用其他组织方式 |
