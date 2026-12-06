@@ -30,7 +30,7 @@ protected:
     int age_;
 
 private:
-    // private 成员：派生类内部也无法直接访问，只能通过基类接口（如 name()）获取
+    // private 成员：派生类内部也无法直接访问，只能通过基类接口（如 getName()）获取
     std::string name_;
 };
 
@@ -78,6 +78,39 @@ int main() {
     ptr->eat();
     ptr->speak(); // 动态绑定：实际调用 Dog::speak()
     delete ptr;   // 因为 ~Animal() 是 virtual，会先调用 ~Dog() 再调用 ~Animal()
+
+    std::cout << "\n=== 3. 派生类与基类转换 ===\n";
+    {
+        Dog dog("来福", 4, "边牧");
+
+        // 3.1 向上转型（派生类 -> 基类）：隐式安全转换
+        Animal sliced = dog;       // 按值拷贝：发生对象切片，丢失 Dog 部分
+        Animal& baseRef = dog;     // 基类引用：不切片，保留多态
+        Animal* basePtr = &dog;    // 基类指针：不切片，保留多态
+
+        std::cout << "按值拷贝（切片）: ";
+        sliced.speak();            // 调用 Animal::speak()
+        std::cout << "基类引用: ";
+        baseRef.speak();           // 调用 Dog::speak()
+
+        // Dog d2 = sliced;        // 编译错误：基类对象不能直接赋值给派生类对象
+
+        // 3.2 向下转型（基类 -> 派生类）：必须显式转换
+        // static_cast：编译期转换（需确保真实指向 Dog）
+        Dog* d1 = static_cast<Dog*>(basePtr);
+        d1->fetch();
+
+        // dynamic_cast：运行时安全检查（基类需有虚函数）
+        if (Dog* d2 = dynamic_cast<Dog*>(basePtr)) {
+            std::cout << "dynamic_cast 成功: ";
+            d2->fetch();
+        }
+
+        Animal pureAnimal("无名动物", 1);
+        Animal* pAnimal = &pureAnimal;
+        Dog* d3 = dynamic_cast<Dog*>(pAnimal); // 实际不是 Dog，返回 nullptr
+        std::cout << "pureAnimal 转为 Dog* 结果: " << (d3 == nullptr ? "nullptr" : "成功") << '\n';
+    }
 
     return 0;
 }
