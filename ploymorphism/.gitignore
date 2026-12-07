@@ -1,0 +1,22 @@
+# Local build output
+build/
+out/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+*.o
+*.obj
+*.exe
+*.pdb
+
+# Local editor and system files
+.idea/
+.vscode/
+.vs/
+.workbuddy/
+*.iml
+.DS_Store
+Thumbs.db
+desktop.ini
