@@ -1,19 +1,12 @@
 #include "examples.h"
 
 #include <iostream>
-#include <memory>
-#include <string>
 
 namespace {
 
 class Document {
 public:
-    Document() = default;
-    Document(const Document&) = default;
     virtual ~Document() = default;
-
-    virtual std::string type() const { return "Document"; }
-    virtual Document* clone() const { return new Document(*this); }
 
     virtual void print(int copies = 1) const {
         std::cout << "  [Document::print] copies=" << copies << '\n';
@@ -22,13 +15,6 @@ public:
 
 class PdfDocument : public Document {
 public:
-    using Document::print; // 引入基类同名函数（若下方新增其他重载可避免隐藏）
-
-    std::string type() const override { return "PdfDocument"; }
-
-    // 协变返回：基类返回 Document*，派生类可返回 PdfDocument*
-    PdfDocument* clone() const override { return new PdfDocument(*this); }
-
     // 演示默认参数静态绑定：切勿在实际项目中修改虚函数默认参数
     void print(int copies = 99) const override {
         std::cout << "  [PdfDocument::print] copies=" << copies << '\n';
@@ -103,8 +89,6 @@ void demo_override_details() {
 
     PdfDocument pdf;
     const Document& doc_ref = pdf;
-    std::unique_ptr<Document> cloned(doc_ref.clone());
-    std::cout << "  [Covariant clone] type = " << cloned->type() << '\n';
 
     // 默认参数按静态类型(Document)绑定 copies=1，函数体按动态类型走 PdfDocument::print
     doc_ref.print();

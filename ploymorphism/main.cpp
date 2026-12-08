@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <iostream>
+
 #include "examples/examples.h"
 
 int main() {
