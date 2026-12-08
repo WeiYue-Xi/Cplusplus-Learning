@@ -95,7 +95,13 @@ Cplusplus-Learning/
     ├── README.md
     ├── CMakeLists.txt
     ├── main.cpp
-    └── .gitignore
+    ├── .gitignore
+    └── examples/
+        ├── examples.h
+        ├── 01_static_polymorphism.cpp
+        ├── 02_dynamic_polymorphism.cpp
+        ├── 03_object_slicing.cpp
+        └── 04_override_details.cpp
 ```
 
 ## 使用方式
@@ -112,7 +118,7 @@ Cplusplus-Learning/
 - `Stack_queue` 为栈和队列章节，包含容器适配器学习笔记、[src/stack.h](Stack_queue/src/stack.h) 与 [src/queue.h](Stack_queue/src/queue.h) 中的 `XY::stack` / `XY::queue` 适配器实现，以及 `main.cpp` 测试入口；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由仓库根目录 `.gitignore` 排除。
 - `priority_queue` 为优先级队列章节，目前为初始工程骨架（`CMakeLists.txt`、`main.cpp` 与空 `README.md`）；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由章节与仓库根目录 `.gitignore` 排除。
 - `Inherit` 为继承章节，包含继承核心知识点整理笔记与基础示例程序（`Animal` 与 `Dog` 演示公有继承、访问权限、构造析构顺序与虚函数多态）；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由章节与仓库根目录 `.gitignore` 排除。
-- `ploymorphism` 为多态章节，包含静态多态、动态多态、常见陷阱与 `vptr`/`vtable` 底层原理笔记，`main.cpp` 目前为空入口骨架；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由章节与仓库根目录 `.gitignore` 排除。
+- `ploymorphism` 为多态章节，包含静态多态、动态多态、虚函数重写细节（协变、隐藏、不加 `virtual`、基类 `private` 虚函数/NVI）、常见陷阱与 `vptr`/`vtable` 底层原理笔记，以及 `examples/` 下 4 个模块化示例程序；要求 CMake 4.0 或更新版本，以及支持 C++20 的编译器，`.idea/`、`cmake-build-*` 等本地 IDE 与构建产物由章节与仓库根目录 `.gitignore` 排除。
 - 每个章节保留自己的 `.gitignore`；仓库根目录忽略常见的本地构建产物和 IDE 配置。
 
 ## 仓库来源与历史
