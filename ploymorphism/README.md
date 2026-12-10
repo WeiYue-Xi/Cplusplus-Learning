@@ -265,7 +265,55 @@ private:
 
 ---
 
-## 4. 静态多态 vs 动态多态
+## 4. 静态绑定与动态绑定
+
+**绑定（Binding）**是指将函数调用与具体的函数体地址关联起来的过程，核心取决于**静态类型**（声明时的类型，编译期确定）与**动态类型**（内存中实际指向对象的类型，运行期确定）。
+
+1. **静态绑定（早绑定）**：在**编译期**按指针/引用的**静态类型**确定调用目标，无虚表寻址开销。
+   - **触发场景**：普通非虚函数、重载/模板/CRTP、通过值对象调用（`obj.f()`）、作用域限定调用（`p->Base::f()`）、构造/析构期间调用虚函数，以及**虚函数的默认参数与访问权限检查**。
+2. **动态绑定（晚绑定）**：在**运行期**按实际对象的**动态类型**，经 `vptr -> vtable` 决定调用目标。
+   - **触发场景**：基类声明了 `virtual` 且被派生类重写，同时通过**基类指针或基类引用**调用（且未使用 `Base::` 显式限定）。
+
+下面以 GCC（x86-64，`-O0`，Intel 汇编格式）在 `call_demo(const Base* p)` 中分别调用 `p->normal()`（非虚函数）、`p->vfunc()`（虚函数）和 `p->Base::vfunc()`（作用域限定）生成的实际汇编为例，直观对比两者的底层指令差异：
+
+```asm
+; 1. p->normal() —— 静态绑定：编译期直接写死 Base::normal() 的地址
+mov  rax, QWORD PTR 16[rbp]   ; 取出基类指针 p
+mov  rcx, rax                 ; 传入 this 指针（Windows x64 第 1 参数寄存器）
+call _ZNK4Base6normalEv       ; 直接调用固定符号 Base::normal() const
+
+; 2. p->vfunc() —— 动态绑定：运行期经 vptr -> vtable 间接寻址
+mov  rax, QWORD PTR 16[rbp]   ; 取出指针 p（指向实际对象，首地址存放 vptr）
+mov  rax, QWORD PTR [rax]     ; 解引用对象首地址，拿到虚表指针 vptr
+add  rax, 16                  ; 偏移 +16 字节（跳过虚析构函数占用的 2 个槽位）
+mov  rdx, QWORD PTR [rax]     ; 从 vtable 中取出目标函数地址存入 rdx
+mov  rax, QWORD PTR 16[rbp]   ; 再次取出 p 作为 this
+mov  rcx, rax                 ; 传入 this 指针
+call rdx                      ; 运行期间接调用寄存器 rdx 中的实际函数地址
+
+; 3. p->Base::vfunc() —— 作用域限定：跳过虚表，强制静态绑定
+mov  rax, QWORD PTR 16[rbp]   ; 取出指针 p
+mov  rcx, rax                 ; 传入 this 指针
+call _ZNK4Base5vfuncEv        ; 直接调用 Base::vfunc() const
+```
+
+> **虚表内存布局对应关系（`_ZTV7Derived`）**：
+> - `vptr + 0`：`Derived::~Derived()`（完整对象析构 `D1`）
+> - `vptr + 8`：`Derived::~Derived()`（删除析构 `D0`）
+> - `vptr + 16`：`Derived::vfunc() const`（`_ZNK7Derived5vfuncEv`）
+>
+> 当 `p` 实际指向 `Derived` 对象时，`vptr` 指向 `_ZTV7Derived`，因此 `call rdx` 会跳入 `Derived::vfunc()`；当 `p` 指向 `Base` 对象时，`vptr` 指向 `_ZTV4Base`，`call rdx` 则跳入 `Base::vfunc()`。这就是静态绑定（`call 固定地址`）与动态绑定（`call 寄存器间接地址`）在指令层面的本质区别。
+
+| 对比维度 | 静态绑定（早绑定） | 动态绑定（晚绑定） |
+| :--- | :--- | :--- |
+| **确定时机** | 编译期 | 运行期 |
+| **依据类型** | 指针/引用的**静态类型** | 实际对象的**动态类型** |
+| **底层机制** | 直接生成目标函数调用（可内联） | 经 `vptr -> vtable` 间接寻址 |
+| **典型场景** | 非虚函数、重载、模板、默认参数、`Base::f()` | 通过基类指针/引用调用的虚函数 |
+
+---
+
+## 5. 静态多态 vs 动态多态
 
 | 维度 | 静态多态 | 动态多态 |
 | :--- | :--- | :--- |

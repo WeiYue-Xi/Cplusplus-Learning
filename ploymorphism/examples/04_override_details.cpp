@@ -93,6 +93,7 @@ void demo_override_details() {
     // 默认参数按静态类型(Document)绑定 copies=1，函数体按动态类型走 PdfDocument::print
     doc_ref.print();
     pdf.print();
+    doc_ref.Document::print(); // 作用域限定，强制静态绑定到 Document::print
 
     HideDerived hd;
     const HideBase& hb_ref = hd;
