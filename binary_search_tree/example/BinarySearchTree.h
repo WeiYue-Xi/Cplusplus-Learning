@@ -59,7 +59,55 @@ public:
 
     bool Erase(const K& key)
     {
-        return Erase(_root, key);
+        // 查找目标节点，同时记录它的父节点。
+        Node* parent = nullptr;
+        Node* cur = _root;
+        while (cur != nullptr)
+        {
+            if (key < cur->_key)
+            {
+                parent = cur;
+                cur = cur->_left;
+            }
+            else if (cur->_key < key)
+            {
+                parent = cur;
+                cur = cur->_right;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (cur == nullptr)
+            return false;
+
+        // 有两个孩子时，复制右子树的最小值，然后改为删除后继节点。
+        if (cur->_left != nullptr && cur->_right != nullptr)
+        {
+            Node* target = cur;
+            parent = cur;
+            cur = cur->_right;
+            while (cur->_left != nullptr)
+            {
+                parent = cur;
+                cur = cur->_left;
+            }
+            target->_key = cur->_key;
+        }
+
+        // 此时 cur 最多只有一个孩子。若是叶子，child 就是 nullptr。
+        Node* child = cur->_left != nullptr ? cur->_left : cur->_right;
+        if (parent == nullptr)
+            _root = child;
+        else if (parent->_left == cur)
+            parent->_left = child;
+        else
+            parent->_right = child;
+
+        delete cur;
+        return true;
     }
 
     void InOrder() const
@@ -103,38 +151,6 @@ private:
         {
             parent -> _left = cur;
         }
-        return true;
-    }
-
-    bool Erase(Node*& root, const K& key)
-    {
-        if (root == nullptr)
-            return false;
-
-        if (key < root->_key)
-            return Erase(root->_left, key);
-        if (root->_key < key)
-            return Erase(root->_right, key);
-
-        // 有两个孩子：用右子树的最小值替换，再删除原来的最小节点。
-        if (root->_left != nullptr && root->_right != nullptr)
-        {
-            Node* successor = root->_right;
-            while (successor->_left != nullptr)
-                successor = successor->_left;
-
-            root->_key = successor->_key;
-            return Erase(root->_right, root->_key);
-        }
-
-        // 只有一个孩子就让它接替当前节点，叶子节点则替换为空。
-        Node* old = root;
-        if (root->_left != nullptr)
-            root = root->_left;
-        else
-            root = root->_right;
-
-        delete old;
         return true;
     }
 
