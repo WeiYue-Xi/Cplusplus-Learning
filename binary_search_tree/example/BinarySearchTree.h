@@ -21,18 +21,18 @@ struct BSTNode
 };
 
 template<class K>
-class BinarySearchTree
+class BST
 {
     using Node = BSTNode<K>;
 
 public:
-    BinarySearchTree() = default;
+    BST() = default;
 
     // 禁止浅拷贝，避免两棵树重复释放同一批节点。
-    BinarySearchTree(const BinarySearchTree&) = delete;
-    BinarySearchTree& operator=(const BinarySearchTree&) = delete;
+    BST(const BST&) = delete;
+    BST& operator=(const BST&) = delete;
 
-    ~BinarySearchTree()
+    ~BST()
     {
         Destroy(_root);
     }
@@ -62,9 +62,9 @@ public:
         return Erase(_root, key);
     }
 
-    void InOrder(std::ostream& out = std::cout) const
+    void InOrder() const
     {
-        InOrder(_root, out);
+        InOrder(_root);
     }
 
 private:
@@ -139,14 +139,14 @@ private:
     }
 
     // 中序遍历：左子树、根、右子树。
-    void InOrder(const Node* root, std::ostream& out) const
+    void InOrder(const Node* root) const
     {
         if (root == nullptr)
             return;
 
-        InOrder(root->_left, out);
-        out << root->_key << ' ';
-        InOrder(root->_right, out);
+        InOrder(root->_left);
+        std::cout << root->_key << ' ';
+        InOrder(root->_right);
     }
 
     // 先释放左右子树，再释放当前节点。
