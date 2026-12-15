@@ -15,7 +15,7 @@
 
 ## 1. 初始化空树与创建节点
 
-[节点构造函数](BinarySearchTree.h#L10-L21) · [树的构造函数](BinarySearchTree.h#L23-L33) · [根指针](BinarySearchTree.h#L179)
+[节点构造函数](BinarySearchTree.h#L17-L20) · [树的构造函数](BinarySearchTree.h#L29) · [根指针](BinarySearchTree.h#L179)
 
 ```mermaid
 flowchart TD
@@ -68,7 +68,7 @@ flowchart TD
 | 从 40 向左 | 40 | 空 |
 | 创建新节点 | 40 | 35 |
 
-最后还要执行 `parent->_left = cur`。只给局部变量 `cur` 赋值，树中的 `40` 仍然找不到 `35`。空树分支可以直接修改 `root`，因为它是 `_root` 的引用。
+最后还要执行 `parent->_left = cur`。只给局部变量 `cur` 赋值，树中的 `40` 仍然找不到 `35`。空树分支可以直接修改 `root`，因为它是 `_root` 的引用；但需要注意这里的私有 `Insert` 是迭代实现而非递归，这个引用参数只在空树时修改 `_root`，不像递归版那样也会指向父节点的孩子指针（`Erase` 则是直接访问 `_root`）。
 
 <a id="find"></a>
 
@@ -119,7 +119,7 @@ flowchart TD
 
 ### 4.2 两个孩子时，改为删除中序后继
 
-[寻找右子树的最小节点](BinarySearchTree.h#L86-L98)
+[寻找右子树的最小节点](BinarySearchTree.h#L88-L98)
 
 ```mermaid
 flowchart TD
@@ -164,7 +164,7 @@ flowchart TD
 
 ### 4.4 跟踪删除根节点 50 的全过程
 
-下图沿用 [TestBST](../main.cpp) 的插入顺序。为了看清后继的变化，直接从初始树删除 `50`。左子树在这次删除中保持不变。
+下图沿用 [TestBST](../main.cpp#L4-L31) 的插入顺序。为了看清后继的变化，直接从初始树删除 `50`。左子树在这次删除中保持不变。
 
 ```text
         删除前                       删除后
@@ -180,7 +180,7 @@ flowchart TD
 
 | 执行位置 | `target` 指向 | `parent` 指向 | `cur` 指向 | 发生的变化 |
 | --- | --- | --- | --- | --- |
-| 找到目标 | 尚未设置 | 空 | 根 50 | 两个孩子都存在 |
+| 找到目标 | 未进入分支（未声明） | 空 | 根 50 | 两个孩子都存在 |
 | 进入右子树 | 根 50 | 根 50 | 70 | 准备向左走 |
 | 找到后继 | 根 50 | 70 | 60 | 后继没有左孩子 |
 | 复制键 | 根 60 | 70 | 原后继 60 | 根节点的地址不变 |
