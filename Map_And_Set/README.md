@@ -1,383 +1,486 @@
-# C++ STL 容器核心知识点笔记（序列式容器、关联式容器与 `map` / `set`）
+# map 与 set
+
+想把一串水果名去重，用 `std::set`。想知道每种水果出现了几次，用 `std::map`。要保留同一名学生的多条选课记录，可以用 `std::multimap`。选容器时先想清楚两件事：**每个键要不要关联额外的数据？等价的键能不能重复出现？**
+
+| 要存什么 | 每个键最多一条记录 | 同一个键允许多条记录 | 头文件 |
+| --- | --- | --- | --- |
+| 键 | `std::set<Key>` | `std::multiset<Key>` | `<set>` |
+| 键和值 | `std::map<Key, T>` | `std::multimap<Key, T>` | `<map>` |
+
+这四种容器都按比较器规定的顺序遍历。本文使用 **C++20**，较新接口标注了引入版本。正文中的代码片段省略了部分头文件和 `main`，完整程序见 [example/](example/)。
 
 ## 目录
 
-- [一、序列式容器 vs 关联式容器](#一序列式容器-vs-关联式容器)
-  - [1. 本质区别](#1-本质区别)
-  - [2. 序列式容器（Sequence Containers）](#2-序列式容器sequence-containers)
-  - [3. 关联式容器（Associative Containers）](#3-关联式容器associative-containers)
-  - [4. 容器适配器（Container Adapters）](#4-容器适配器container-adapters)
-  - [5. 全维度对比与选型口诀](#5-全维度对比与选型口诀)
-- [二、`set` 系列知识点（`std::set` / `std::multiset`）](#二set-系列知识点stdset--stdmultiset)
-  - [1. 类声明与底层特性](#1-类声明与底层特性)
-  - [2. 构造方式与迭代器](#2-构造方式与迭代器)
-  - [3. 增删查核心接口与要点](#3-增删查核心接口与要点)
-  - [4. `multiset` 与 `set` 的差异](#4-multiset-与-set-的差异)
-- [三、`std::map` 与通用高级特性](#三stdmap-与通用高级特性)
-  - [1. 基本概念与底层原理](#1-基本概念与底层原理)
-  - [2. 常用操作与注意事项](#2-常用操作与注意事项)
-  - [3. 迭代器特性与失效规则](#3-迭代器特性与失效规则)
-  - [4. 自定义排序与严格弱序](#4-自定义排序与严格弱序)
-  - [5. 高频坑点与 C++17/20 实用技巧](#5-高频坑点与-c1720-实用技巧)
+| 基础用法 | 操作与边界 | 原理与选型 |
+| --- | --- | --- |
+| [一、容器分类](#一容器分类) | [五、下标运算符](#五下标运算符) | [九、接口复杂度](#九接口复杂度) |
+| [二、pair 键值对](#二pair-键值对) | [六、迭代器与失效规则](#六迭代器与失效规则) | [十、搜索树与底层实现](#十搜索树与底层实现) |
+| [三、set 与 multiset](#三set-与-multiset) | [七、比较器与严格弱序](#七比较器与严格弱序) | [十一、C++17 与 C++20 实用接口](#十一c17-与-c20-实用接口) |
+| [四、map 与 multimap](#四map-与-multimap) | [八、范围查询与边界](#八范围查询与边界) | [十二、容器选型](#十二容器选型) |
 
----
+## 一、容器分类
 
-## 一、序列式容器 vs 关联式容器
+### 序列式容器
 
-### 1. 本质区别
+序列式容器按位置组织元素，顺序由构造、插入、删除、排序等操作决定。下面的增删复杂度按单个元素计算，底层结构列举常见实现。
 
-- **序列式容器**：逻辑结构为**线性序列**，两个位置存储的值之间没有紧密的关联关系（例如交换两个元素的位置，它依然是序列式容器）。元素按在容器中的**存储位置**顺序保存和访问。
-- **关联式容器**：逻辑结构通常为**非线性结构**，元素之间有紧密的关联关系（例如交换两个位置的值，底层存储结构就会被破坏）。元素按**关键字（Key）**来保存和访问，核心目的是高效查找：
-  - `set` 系列：**Key** 搜索场景的结构（只存关键字）。
-  - `map` 系列：**Key / Value** 搜索场景的结构（存储键值对）。
+| 容器 / 头文件 | 存储形式 | 下标访问 | 头部增删 | 尾部增删 | 中间增删 | 迭代器 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `array` / `<array>` | 定长连续数组 | O(1) | 不支持 | 不支持 | 不支持 | 连续 |
+| `vector` / `<vector>` | 动态连续数组 | O(1) | O(n) | 均摊 O(1) | O(n) | 连续 |
+| `deque` / `<deque>` | 分段存储 | O(1) | O(1) | O(1) | O(n) | 随机访问 |
+| `list` / `<list>` | 双向链表 | 不支持 | O(1) | O(1) | 已知位置 O(1) | 双向 |
+| `forward_list` / `<forward_list>` | 单向链表 | 不支持 | O(1) | 无专用尾部接口 | 已知前驱 O(1) | 前向 |
 
----
+- `std::array<T, N>` 的长度在编译期确定，元素随对象存储。支持 `size()` 和带越界检查的 `at()`，不会像原生数组那样隐式退化成指针。
+- `vector` 通常具有良好的缓存局部性。`reserve(n)` 预留容量，`resize(n)` 改变元素个数。`vector<bool>` 是特化，不保证像普通 `vector<T>` 一样连续存放 `bool` 对象。
+- `deque` 支持随机访问，但不能假设整个序列在内存中连续。
+- 链表的 O(1) 指已经找到操作位置后的开销。按下标定位通常需要 O(n)。`forward_list` 没有 `size()`，常用 `before_begin()`、`insert_after()` 和 `erase_after()`。
 
-### 2. 序列式容器（Sequence Containers）
+### 有序与无序关联式容器
 
-| 容器 | 头文件 | 底层结构 | 内存连续性 | 随机访问 `[]` | 头部增删 | 尾部增删 | 中间增删 | 迭代器类型 |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `std::array` | `<array>` | 静态定长数组 | 连续 | `O(1)` | 不支持 | 不支持 | 不支持 | 随机访问 |
-| `std::vector` | `<vector>` | 动态数组 | 连续 | `O(1)` | `O(n)` | 均摊 `O(1)` | `O(n)` | 随机访问 |
-| `std::deque` | `<deque>` | 分段连续数组 | 分段连续 | `O(1)` | `O(1)` | `O(1)` | `O(n)` | 随机访问 |
-| `std::list` | `<list>` | 双向循环链表 | 不连续 | 不支持 | `O(1)` | `O(1)` | `O(1)`（已知位置） | 双向 |
-| `std::forward_list` | `<forward_list>` | 单向链表 | 不连续 | 不支持 | `O(1)` | 不支持 | `O(1)`（已知前驱） | 前向 |
+关联式容器按键组织数据。以查找某个学号为例，有序容器依据比较器定位，无序容器利用哈希值选择桶，再用相等谓词识别匹配项。
 
-#### 核心特点与注意点
+| 特性 | 有序关联式容器 | 无序关联式容器（C++11） |
+| --- | --- | --- |
+| 类型 | `set`、`multiset`、`map`、`multimap` | `unordered_set`、`unordered_multiset`、`unordered_map`、`unordered_multimap` |
+| 头文件 | `<set>`、`<map>` | `<unordered_set>`、`<unordered_map>` |
+| 常见实现 | 平衡搜索树，通常为红黑树 | 哈希表，常用桶数组和链表 |
+| 键的等价性 | `!comp(a, b) && !comp(b, a)` | `key_equal(a, b)` 为真 |
+| `find` | O(log n) | 平均 O(1)，最坏 O(n) |
+| 遍历与范围 | 按比较器顺序，可查上下界 | 不保证按键排序，可查等价键组 |
+| 迭代器 | 双向 | 至少前向 |
 
-1. **`std::array`（C++11）**
-   - 大小在**编译期固定**，通常存放在栈上或内联存储，无堆内存分配开销。
-   - 相比原生数组不会退化为指针，支持 `.size()`、`at()` 越界检查及标准库算法。
-2. **`std::vector`（最常用）**
-   - 内存完全连续，CPU 缓存命中率最高。
-   - 容量不足时会触发扩容并迁移元素，**扩容会导致所有已有迭代器、指针、引用失效**。
-   - 已知大概规模时可提前调用 `reserve(n)` 减少扩容拷贝。
-3. **`std::deque`（双端队列）**
-   - 由多段固定大小的连续内存块组成，通过中控指针数组统一管理。
-   - 同时支持 `O(1)` 头尾增删和 `O(1)` 下标随机访问，但缓存局部性和遍历效率略逊于 `vector`。
-4. **`std::list` 与 `std::forward_list`**
-   - 节点独立分配，内存不连续，指针域空间开销较大。
-   - 已知迭代器位置时，任意位置插入/删除均为 `O(1)`，且除被删元素外**不会使其他迭代器失效**。
-   - `forward_list` 为极致省空间不提供 `.size()`，只提供 `insert_after` / `erase_after`。
+无序容器默认使用 `std::hash<Key>` 和 `std::equal_to<Key>`。自定义哈希和相等谓词时，**相等的键必须具有相同的哈希值**。不同的键可以产生相同的哈希值，这叫哈希冲突。
 
----
+### 容器适配器
 
-### 3. 关联式容器（Associative Containers）
+适配器限制了底层容器的访问方式，以下三种都不公开遍历用的 `begin()` / `end()`。
 
-#### （1）有序关联式容器（底层：红黑树）
-包含 `std::set`、`std::multiset`、`std::map`、`std::multimap`。
+| 适配器 | 头文件 | 默认底层 | 访问方式 |
+| --- | --- | --- | --- |
+| `stack` | `<stack>` | `deque` | 后进先出，`top()` 读取栈顶 |
+| `queue` | `<queue>` | `deque` | 先进先出，`front()` 读取队头 |
+| `priority_queue` | `<queue>` | `vector` | 默认最大值优先，`top()` 取堆顶 |
 
-- **底层结构**：自平衡二叉搜索树（红黑树）。
-- **核心特性**：
-  - 按 `Key` 自动排序（默认升序 `std::less<Key>`）。
-  - 增、删、查时间复杂度稳定为 `O(log n)`。
-  - 支持范围查询（`lower_bound`、`upper_bound`）与有序遍历。
-  - 迭代器为双向迭代器；插入不失效，删除仅被删元素迭代器失效。
+`priority_queue` 读堆顶为 O(1)，插入和弹出需要 O(log n) 次堆比较。底层 `vector` 扩容时还会产生迁移开销。
 
-#### （2）无序关联式容器（C++11，底层：哈希表）
-包含 `std::unordered_set`、`std::unordered_multiset`、`std::unordered_map`、`std::unordered_multimap`。
+## 二、pair 键值对
 
-- **底层结构**：哈希表（通常为链地址法：桶数组 + 链表）。
-- **核心特性**：
-  - 元素无序存放，位置由哈希函数 `std::hash<Key>` 与桶数量决定。
-  - 增、删、查平均时间复杂度为 `O(1)`；严重哈希冲突下最坏退化为 `O(n)`。
-  - 负载因子超过阈值时触发 `rehash` 重建桶，此时**所有迭代器失效**（指针和引用通常不失效）。
-  - `Key` 需支持哈希计算（`std::hash`）与相等比较（`operator==`）。
-
----
-
-### 4. 容器适配器（Container Adapters）
-
-`stack`、`queue`、`priority_queue` 不是独立容器，而是基于序列式容器封装出来的接口受限适配器（**不提供迭代器**）：
-
-- **`std::stack`**：默认底层为 `std::deque`（可选 `vector`、`list`），仅支持栈顶进出（LIFO）。
-- **`std::queue`**：默认底层为 `std::deque`（可选 `list`），仅支持队尾入、队头出（FIFO）。
-- **`std::priority_queue`**：默认底层为 `std::vector`，基于堆操作维护极值，插入和弹出堆顶为 `O(log n)`，访问堆顶为 `O(1)`。
-
----
-
-### 5. 全维度对比与选型口诀
-
-| 对比维度 | 序列式容器 | 有序关联式容器 | 无序关联式容器 |
-| :--- | :--- | :--- | :--- |
-| **典型代表** | `vector`, `deque`, `list`, `array` | `set`, `map`, `multiset`, `multimap` | `unordered_set`, `unordered_map` |
-| **存储核心** | 线性位置 | `Key` 的偏序关系 | `Key` 的哈希映射 |
-| **元素查找** | 线性 `O(n)`（有序后可二分） | 红黑树 `O(log n)` | 哈希表 平均 `O(1)` |
-| **是否有序** | 保持线性顺序 | 始终按 `Key` 有序 | 无序 |
-| **修改元素** | 非 `const` 均可直接修改 | `set` 元素与 `map` 的 `Key` 不可改 | `unordered_set` 元素与 `map` 的 `Key` 不可改 |
-| **内存开销** | `array`/`vector` 极低，`list` 较高 | 每节点存父/左/右指针及颜色，较高 | 桶数组 + 节点指针，较高 |
-
-**实战选型口诀**：
-1. 绝大多数线性场景优先 `std::vector`（连续内存缓存友好）。
-2. 长度编译期固定且避免堆分配：用 `std::array`。
-3. 频繁在首尾两端增删：用 `std::deque`。
-4. 频繁在中间已知位置增删且要求迭代器长期不失效：用 `std::list`。
-5. 按 `Key` 快速查找 / 去重 / 计数：
-   - 不要求有序、不涉及范围查询 → `unordered_map` / `unordered_set`。
-   - 需要有序遍历、前驱后继或防止哈希被卡退化 → `map` / `set`。
-   - 静态数据批量构建后只查不改 → 可考虑 `std::vector` + `std::sort` + `std::lower_bound`（注意：不会自动去重，去重需配合 `std::unique` + `erase`；判断存在需检查 `it != v.end() && *it == key` 或用 `std::binary_search`，计数可用 `upper_bound - lower_bound`）。
-
----
-
-## 二、`set` 系列知识点（`std::set` / `std::multiset`）
-
-### 1. 类声明与底层特性
+`std::pair<T1, T2>` 在 `<utility>` 中定义，用 `first` 和 `second` 访问两个成员。它既能表示一条记录，也能从函数一次返回两个结果。
 
 ```cpp
-template < class T,                        // set::key_type / value_type
-           class Compare = less<T>,        // set::key_compare / value_compare
-           class Alloc = allocator<T>      // set::allocator_type
-         > class set;
+std::pair<std::string, int> fruit{"apple", 2};
+auto other = std::make_pair(std::string{"pear"}, 3);
+std::pair third{std::string{"plum"}, 1}; // C++17 类模板实参推导
+
+fruit.second += 1;
+const auto& [name, count] = fruit;       // C++17，引用原成员
+// name == "apple"，count == 3
 ```
 
-- **模板参数说明**：
-  - `T`：`set` 底层关键字的类型（`key_type` 与 `value_type` 均为 `T`）。
-  - `Compare`：比较仿函数，默认是 `std::less<T>`（要求 `T` 支持 `<` 比较，默认升序）；若不支持或需要自定义排序（如 `std::greater<T>` 降序），可自行传入仿函数作为第二个模板参数。
-  - `Alloc`：空间配置器，默认从 `std::allocator<T>` 申请节点内存；如需自定义内存池可传第三个模板参数。**一般情况下后两个模板参数都无需显式传递。**
-- **底层实现与特性**：底层为红黑树（平衡二叉搜索树），增删查效率均为 `O(log N)`；迭代器遍历走搜索树的中序遍历，因此结果天然有序（且 `set` 自动去重）。
+- `std::make_pair("pear", 3)` 推导出的第一个成员类型是 `const char*`。需要按文本内容比较时，显式使用 `std::string`。
+- 两个 `pair` 按字典序比较，先比较 `first`，等价时才比较 `second`。例如 `std::pair{1, 9} < std::pair{2, 0}` 为真。
+- `map<Key, T>` 的元素类型是 `std::pair<const Key, T>`。容器仅按键比较，值不参与判重。`first` 只读，非 `const map` 的 `second` 可以修改。
 
----
+同样写作 `auto [it, ok] = m.insert(...)` 时，拆开的是**插入结果**。`it` 指向容器中的记录，`ok` 表示这次是否真的插入。使用 `it->first` 和 `it->second` 才能读到记录的键和值。
 
-### 2. 构造方式与迭代器
+## 三、set 与 multiset
 
-#### （1）常用构造函数
+### 模板参数与构造
+
+下面是简化的模板声明，仅用于说明类型和默认参数。
 
 ```cpp
-// 1. 无参默认构造
-explicit set(const key_compare& comp = key_compare(),
-             const allocator_type& alloc = allocator_type());
-
-// 2. 迭代器区间构造
-template <class InputIterator>
-set(InputIterator first, InputIterator last,
-    const key_compare& comp = key_compare(),
-    const allocator_type& = allocator_type());
-
-// 3. 拷贝构造
-set(const set& x);
-
-// 4. initializer_list 列表构造
-set(initializer_list<value_type> il,
-    const key_compare& comp = key_compare(),
-    const allocator_type& alloc = allocator_type());
+template<class Key,
+         class Compare = std::less<Key>,
+         class Allocator = std::allocator<Key>>
+class set;
 ```
 
-#### （2）迭代器特性
+`Key` 同时是 `key_type` 和 `value_type`。`Compare` 决定遍历顺序与键的等价性，默认按 `std::less<Key>` 排序。`Allocator` 负责内存分配，通常保留默认值。`multiset` 的模板参数相同。
 
 ```cpp
-// iterator -> a bidirectional iterator to const value_type
-iterator begin();
-iterator end();
-reverse_iterator rbegin();
-reverse_iterator rend();
+std::set<int> empty;
+std::set<int> s{4, 1, 4, 2};                   // 1 2 4
+std::vector<int> data{5, 2, 5};
+std::set<int> from_range(data.begin(), data.end()); // 2 5
+std::set<int> copy(s);
+std::set<int, std::greater<int>> desc{4, 1, 2}; // 4 2 1
 ```
 
-- 支持正向（`begin()`/`end()`）和反向（`rbegin()`/`rend()`）遍历，支持范围 `for`。
-- 迭代器为**双向迭代器**（支持 `++`、`--`）。
-- **不可通过迭代器修改元素**：`set` 的 `iterator` 和 `const_iterator` 均指向常量关键字，直接修改（如 `*it = 1`）会破坏底层搜索树结构，编译期会报错。
+`std::set<std::string>` 默认按字符串的字符序列作字典序比较。中文按拼音排序、忽略大小写等需求需要额外的比较规则。
 
----
-
-### 3. 增删查核心接口与要点
+### 插入、查找与删除
 
 ```cpp
-// Member types
-// key_type   -> T
-// value_type -> T
-
-// 1. 插入
-pair<iterator, bool> insert(const value_type& val);          // 单个插入，已存在则失败（second 为 false）
-void insert(initializer_list<value_type> il);                // 列表插入，已存在的值不会插入
-template <class InputIterator>
-void insert(InputIterator first, InputIterator last);        // 区间插入，已存在的值不会插入
-
-// 2. 查找与统计
-iterator find(const value_type& val);                        // 找到返回对应迭代器，否则返回 end()
-size_type count(const value_type& val) const;                // 返回 val 的个数（set 中为 0 或 1）
-
-// 3. 删除
-iterator erase(const_iterator position);                     // 删除指定迭代器位置的元素，返回下一个迭代器
-size_type erase(const value_type& val);                      // 删除 val，不存在返回 0，存在返回 1
-iterator erase(const_iterator first, const_iterator last);   // 删除 [first, last) 区间元素
-
-// 4. 边界二分查找
-iterator lower_bound(const value_type& val) const;           // 返回第一个 >= val 位置的迭代器
-iterator upper_bound(const value_type& val) const;           // 返回第一个 > val 位置的迭代器
+std::set<int> s{1, 2, 4};
+auto [it, inserted] = s.insert(2);   // *it == 2，inserted == false
+s.insert({3, 4, 5});                 // 1 2 3 4 5
+if (auto pos = s.find(4); pos != s.end())
+    s.erase(pos);                    // 删除位置 pos，返回后继
+auto removed = s.erase(9);           // removed == 0
+bool exists = s.contains(3);         // C++20，true
 ```
 
-- **查找效率区别**：算法库 `std::find(s.begin(), s.end(), x)` 是线性查找 `O(N)`；成员函数 `s.find(x)` 利用红黑树查找，效率为 `O(log N)`，应优先使用。
-- **存在性判断**：可通过 `s.find(x) != s.end()`、`s.count(x)` 或 C++20 的 `s.contains(x)` 判断元素是否存在。
-- **排序规则**：`set<string>` 按字典序（ASCII 码大小）排序；如需降序可使用 `set<T, greater<T>>`。
-- **区间删除**：删除闭区间 `[a, b]` 时，用 `lower_bound(a)` 定位起点（`>= a`）、`upper_bound(b)` 定位终点（`> b`），再调用 `erase(itlow, itup)` 删除左闭右开区间 `[itlow, itup)`。
+| 操作 | `set` | `multiset` |
+| --- | --- | --- |
+| 单值 `insert(x)` | 返回 `pair<iterator, bool>` | 返回新元素的迭代器 |
+| `find(x)` | 唯一匹配项或 `end()` | 任一等价项或 `end()`，不保证第一个 |
+| `count(x)` | 0 或 1 | 等价项总数 |
+| `erase(x)` | 删除 0 或 1 项 | 删除所有等价项 |
+| `erase(it)` | 删除指定一项 | 删除指定一项 |
 
----
-
-### 4. `multiset` 与 `set` 的差异
-
-`std::multiset` 与 `std::set` 同在 `<set>` 头文件中，核心区别在于 **`multiset` 支持值冗余（排序但不去重）**：
-
-| 操作 | `std::set` | `std::multiset` |
-| :--- | :--- | :--- |
-| **去重性** | 排序 + 去重 | 仅排序，不去重 |
-| **`insert(val)` 返回值** | `pair<iterator, bool>` | `iterator`（直接插入，不会因重复失败） |
-| **`find(x)` 行为** | 返回唯一匹配元素或 `end()` | 若有多个 `x`，返回**中序遍历的第一个** `x` |
-| **`count(x)` 行为** | 返回 `0` 或 `1` | 返回 `x` 的**实际个数** |
-| **`erase(x)` 行为** | 删除唯一的 `x`（返回 `0` 或 `1`） | 删除**所有的 `x`**（返回删除个数） |
-
-- **遍历所有相等元素**：先用 `pos = ms.find(x)` 定位中序第一个 `x`，再配合 `while (pos != ms.end() && *pos == x)` 向后遍历。
-- **只删一个重复元素**：直接调用 `ms.erase(x)` 会删掉全部的 `x`；只删单个时应先 `find(x)` 再 `erase(pos)`。
-
----
-
-## 三、`std::map` 与通用高级特性
-
-### 1. 基本概念与底层原理
-
-| 容器 | 头文件 | 存储元素类型 | Key 是否可重复 | 底层实现 | 增删查复杂度 |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `std::set` | `<set>` | `Key` | 否 | 红黑树 | `O(log n)` |
-| `std::multiset` | `<set>` | `Key` | 是 | 红黑树 | `O(log n)` |
-| `std::map` | `<map>` | `std::pair<const Key, T>` | 否 | 红黑树 | `O(log n)` |
-| `std::multimap` | `<map>` | `std::pair<const Key, T>` | 是 | 红黑树 | `O(log n)` |
-
-- **有序性**：中序遍历即得到按 `Key` 有序的结果。
-- **等价判重**：`set` 和 `map` 不使用 `==` 判重，而是通过比较器判断等价性：当 `!(a < b) && !(b < a)` 为真时，认为 `a` 与 `b` 等价（重复）。
-- **Key 不可修改**：`set` 的元素及 `map` 的 `first`（即 `const Key`）不可通过迭代器直接修改，否则会破坏红黑树结构；`map` 只能修改 `second`（Value）。
-
----
-
-### 2. 常用操作与注意事项
-
-#### （1）插入操作
+**遍历全部重复项**用 `equal_range`，只删一个时先查找并确认迭代器有效。
 
 ```cpp
-#include <map>
-#include <string>
+std::multiset<int> ms{1, 3, 3, 3, 5};
+auto [first, last] = ms.equal_range(3);
+for (auto it = first; it != last; ++it)
+    std::cout << *it << ' ';         // 3 3 3
 
-std::map<std::string, int> mp;
-
-// 1. insert：返回 pair<iterator, bool>
-// 若 key 已存在，insert 不会覆盖原有值，返回 {已有元素迭代器, false}
-auto [it, ok] = mp.insert({"apple", 1});
-
-// 2. emplace：原地构造，减少临时对象拷贝
-mp.emplace("banana", 2);
-
-// 3. operator[]：若 key 不存在会默认构造并插入；若存在则覆盖
-mp["apple"] = 10;
-
-// 4. C++17 新增：try_emplace 与 insert_or_assign
-mp.try_emplace("pear", 3);        // key 不存在时才构造并插入，避免无效构造开销
-mp.insert_or_assign("apple", 20); // 不存在则插入，存在则覆盖（不要求 Value 可默认构造）
+if (first != last)
+    ms.erase(first);                 // 还剩两个 3
+auto n = ms.erase(3);                // n == 2
 ```
 
-- **注意**：`std::multimap` 没有 `operator[]` 和 `at()`，因为同一 `Key` 可对应多个 `Value`。
+## 四、map 与 multimap
 
-#### （2）查找与范围查询
-
-- `find(key)`：返回指向目标元素的迭代器；未找到返回 `end()`。
-- `count(key)`：`set`/`map` 返回 `0` 或 `1`；`multiset`/`multimap` 返回匹配元素的个数。
-- `contains(key)`（C++20）：直接返回 `bool`，用于判断是否存在更直观。
-- `at(key)`（仅 `map`）：访问指定 `Key` 对应的 `Value`，若不存在则抛出 `std::out_of_range` 异常（不会隐式插入）。
-- **二分范围查找**：
-  - `lower_bound(key)`：返回第一个 `>= key` 的元素迭代器。
-  - `upper_bound(key)`：返回第一个 `> key` 的元素迭代器。
-  - `equal_range(key)`：返回 `pair<iterator, iterator>`，表示等于 `key` 的半开区间 `[lower_bound, upper_bound)`。
-
-#### （3）删除操作
-
-- `erase(key)`：删除所有等于 `key` 的元素，返回删除数量（在 `multiset`/`multimap` 中会删掉**全部**匹配项）。
-- `erase(it)`：删除指定位置元素，返回**下一个有效迭代器**。
+### 模板参数与常用类型
 
 ```cpp
-// multiset / multimap 只删除单个匹配元素：
-if (auto it = ms.find(x); it != ms.end()) {
-    ms.erase(it);
+template<class Key, class T,
+         class Compare = std::less<Key>,
+         class Allocator = std::allocator<std::pair<const Key, T>>>
+class map;
+```
+
+以 `std::map<std::string, int>` 为例，`key_type` 是 `std::string`，`mapped_type` 是 `int`，`value_type` 是 `std::pair<const std::string, int>`。`Compare` 只比较键，`Allocator` 的分配对象类型与元素类型对应。
+
+### 插入时，已有的值会怎样？
+
+```cpp
+std::map<std::string, int> m;
+auto [it, ok] = m.insert({"apple", 1}); // ok == true
+m.emplace("apple", 2);                  // 仍为 1
+m.try_emplace("apple", 3);              // 仍为 1
+m.insert_or_assign("apple", 4);         // 更新为 4
+m["apple"] += 1;                        // 更新为 5
+```
+
+| 写法 | 键不存在 | 键已存在 |
+| --- | --- | --- |
+| `insert({k, v})` | 插入键值对 | 保留原值 |
+| `emplace(k, args...)` | 原地构造元素 | 保留原值，可能先构造再销毁候选元素 |
+| `try_emplace(k, args...)`（C++17） | 用参数构造映射值 | 保留原值，不用这些参数构造映射值 |
+| `insert_or_assign(k, v)`（C++17） | 直接插入 | 赋值给已有元素，返回结果的 `second` 为 `false` |
+| `m[k] = v` | 先创建映射值，再赋值 | 赋值给已有元素 |
+
+`try_emplace` 无法阻止调用前的参数求值。例如 `m.try_emplace(k, expensive())` 仍会执行 `expensive()`。如果映射值的构造函数很贵，可以直接传构造参数，让容器在需要时构造。
+
+### multimap 的一对多查询
+
+一个学生可以选多门课程。`multimap` 允许同一学号对应多条记录，因此没有 `operator[]` 和 `at()`。对于下面这样依次调用的无提示 `emplace`，等价键组中的记录按插入顺序出现。
+
+```cpp
+std::multimap<int, std::string> courses;
+courses.emplace(101, "C++");
+courses.emplace(102, "Math");
+courses.emplace(101, "Algorithms");
+
+auto [first, last] = courses.equal_range(101);
+for (auto it = first; it != last; ++it)
+    std::cout << it->second << '\n'; // C++、Algorithms 各占一行
+```
+
+想退掉指定的一门课，先在 `[first, last)` 中找课名，再执行 `erase(it)`。直接调用 `erase(101)` 会删掉该学生的所有选课。参见 [courses.cpp](example/courses.cpp)。
+
+## 五、下标运算符
+
+### 为什么 ++counts[word] 能统计词频？
+
+```cpp
+std::map<std::string, int> counts;
+++counts["pear"];  // 缺少该键，先插入 {"pear", 0}，再递增到 1
+++counts["pear"];  // 引用已有的 int，递增到 2
+int n = counts["apple"]; // n == 0，此时 counts.size() == 2
+```
+
+对于 `std::map<Key, T>`，C++17 起，左值键版本的行为可以用下面的成员函数示意：
+
+```cpp
+T& operator[](const Key& key)
+{
+    return try_emplace(key).first->second;
 }
+```
 
-// 遍历过程中安全删除（C++11 起）：
-for (auto it = mp.begin(); it != mp.end(); ) {
-    if (it->second == 0) {
-        it = mp.erase(it); // 必须接收返回的新迭代器
-    } else {
+1. `try_emplace` 找到已有键或插入新键。使用默认分配器时，缺失键对应的 `T` 会被值初始化，例如 `int` 得到 0，`std::string` 得到空串。
+2. 返回结果的 `first` 是迭代器，`->second` 取出记录中的映射值。
+3. `operator[]` 返回 `T&`。表达式 `m[k]` 本身保留已有值，后面的赋值或自增才会改变它。
+
+因为 `[]` 可能插入，所以 `const map` 不能用它。使用默认分配器且 `T` 没有默认构造函数时，即使运行时键一定存在，`m[k]` 也可能无法编译。可改用 `at` 访问、`try_emplace` 构造或 `insert_or_assign` 写入。
+
+### 只读查询怎么选？
+
+| 目的 | 写法 | 键不存在时 |
+| --- | --- | --- |
+| 只判断存在 | `m.contains(k)`（C++20） | `false` |
+| 找到后读取值 | `auto it = m.find(k)` | 返回 `m.end()` |
+| 要求键必须存在 | `m.at(k)` | 抛出 `std::out_of_range` |
+| 统计记录数 | `m.count(k)` | 0 |
+
+要区分“键不存在”和“值恰好是 0”，可以只查一次：
+
+```cpp
+if (auto it = counts.find("plum"); it != counts.end() && it->second == 0) {
+    // 只有已存在且值为 0 时才进入
+}
+```
+
+## 六、迭代器与失效规则
+
+四种有序关联式容器的迭代器均支持双向移动。`begin()` 指向第一项，`end()` 指向尾后位置。逆序遍历使用 `rbegin()` 和 `rend()`。
+
+- 可以使用 `++it`、`--it`，不支持 `it + 2`、`it1 - it2` 或 `it1 < it2`。`std::next(it, k)` 走 k 步需要 O(k)，移动范围必须有效。
+- 空容器的 `begin() == end()`。不能解引用 `end()` 或对 `begin()` 执行递减。非空时可用 `std::prev(s.end())` 访问末项。
+- `set` 和 `multiset` 通过迭代器提供只读键。遍历非只读的 `map` / `multimap` 时，`auto& [k, v]` 可以修改 `v`，`const auto& [k, v]` 适合只读，`auto [k, v]` 会复制记录。
+
+| 容器与操作 | 对已有迭代器、指针和引用的影响 |
+| --- | --- |
+| 有序关联容器插入 | 已有元素的迭代器、指针和引用均保持有效 |
+| 有序关联容器删除 | 仅指向被删除元素的失效 |
+| 无序关联容器发生 `rehash` | 所有迭代器失效，已有元素的指针和引用保持有效 |
+| `vector` 重新分配存储 | 全部失效，包括旧的尾后迭代器 |
+| `vector` 插入且未重新分配 | 插入点及之后的迭代器、指针和引用失效，旧 `end()` 也失效 |
+
+**遍历中删除**时，让 `erase` 返回的迭代器接替原来的位置，保留元素时才递增。
+
+```cpp
+for (auto it = counts.begin(); it != counts.end(); ) {
+    if (it->second == 0)
+        it = counts.erase(it);
+    else
         ++it;
-    }
 }
 ```
 
----
+`erase(it)` 的参数必须指向实际元素，不能传 `end()`。区间版本 `erase(first, last)` 允许 `last == end()`，也允许有效的空区间。
 
-### 3. 迭代器特性与失效规则
+## 七、比较器与严格弱序
 
-- **双向迭代器**：仅支持 `++it`、`--it`，**不支持**随机算术运算（如 `it + 2`、`it1 < it2`）。
-- **失效规则**：
-  - **插入元素**：不会使任何已有的迭代器、指针或引用失效。
-  - **删除元素**：仅使指向**被删除元素**的迭代器、指针和引用失效，其余元素的均保持有效。
-
----
-
-### 4. 自定义排序与严格弱序
-
-默认比较器为 `std::less<Key>`（升序）。常见自定义排序方式如下：
+有序关联容器通过比较器 `comp` 判断键是否等价：
 
 ```cpp
-#include <functional>
-#include <set>
+bool equivalent = !comp(a, b) && !comp(b, a);
+```
 
-// 1. 使用标准库仿函数降序排列
-std::set<int, std::greater<int>> desc_set;
+这个判断不要求 `a == b`。例如按十位分组，比较器写成 `a / 10 < b / 10`，正整数 11、12、13 就互相等价。`multiset` 对 12 调用 `equal_range` 能找到这三项，按 `*it == 12` 筛选只会得到一项。
 
-// 2. 自定义类型重载 operator<
-struct Node {
+### 排名时保留同分学生
+
+```cpp
+struct Student {
     int id;
     int score;
+};
 
-    bool operator<(const Node& other) const {
-        if (score != other.score) {
-            return score > other.score; // 按分数降序
-        }
-        return id < other.id; // 分数相同时按 id 升序，防止被误判为重复元素
+struct Rank {
+    bool operator()(const Student& a, const Student& b) const {
+        if (a.score != b.score)
+            return a.score > b.score; // 分数高的排在前面
+        return a.id < b.id;           // 同分按学号升序
     }
 };
-std::set<Node> node_set;
 
-// 3. 独立比较器仿函数
-struct NodeCmp {
-    bool operator()(const Node& a, const Node& b) const {
-        if (a.score != b.score) {
-            return a.score > b.score;
-        }
-        return a.id < b.id;
-    }
-};
-std::set<Node, NodeCmp> custom_set;
+std::set<Student, Rank> students{{2, 95}, {3, 98}, {1, 95}};
+// 遍历得到的学号依次为 3、1、2
 ```
 
-- **严格弱序（Strict Weak Ordering）硬性约束**：
-  1. **非自反性**：`cmp(x, x)` 必须为 `false`（**绝对不能写成 `<=` 或 `>=`**，否则会引发未定义行为甚至崩溃）。
-  2. **非对称性**：若 `cmp(a, b)` 为 `true`，则 `cmp(b, a)` 必须为 `false`。
-  3. **传递性**：若 `cmp(a, b)` 且 `cmp(b, c)` 为 `true`，则 `cmp(a, c)` 必须为 `true`；等价关系也须满足传递性。
+只比较分数时，`set` 会把两名 95 分的学生视作等价键。加入学号后，分数和学号都相同才算重复。**同一学号、不同分数仍可同时存在**。如果业务要求一人只有一份成绩，可用 `map<学号, 分数>` 存储，再按需要排序展示。
 
----
+### 如何检查比较器？
 
-### 5. 高频坑点与 C++17/20 实用技巧
+1. **非自反性**：`comp(x, x)` 必须为假。不要用 `<=` 或 `>=` 实现先后关系。
+2. **非对称性**：若 `comp(a, b)` 为真，`comp(b, a)` 必须为假。
+3. **传递性**：若 a 排在 b 前，b 排在 c 前，则 a 必须排在 c 前。
+4. **等价关系的传递性**：若 a 与 b 等价，b 与 c 等价，则 a 与 c 等价。
 
-1. **`map[key]` 的隐式插入副作用**
-   在只读查询中写 `if (mp[k] == 0)` 会将不存在的 `k` 自动插入 `map`（值为默认构造的 `0`），污染 `size()` 与遍历结果。只读判断请使用 `mp.contains(k)`（C++20）或 `mp.find(k) != mp.end()`。
-2. **自定义比较器缺少次级关键字导致“吞元素”**
-   若只按 `score` 比较两个不同的 `Node`，当两者 `score` 相同时，红黑树会判定它们等价而拒绝插入第二个元素。需用唯一标识字段（如 `id`）兜底比较。
-3. **C++17 `extract` 零拷贝修改 `Key`**
-   无需删除并重新分配内存，可直接摘下红黑树节点修改 `Key` 后插回：
-   ```cpp
-   auto node = mp.extract("old_key");
-   if (!node.empty()) {
-       node.key() = "new_key";
-       mp.insert(std::move(node));
-   }
-   ```
-4. **结构化绑定遍历推荐加 `const auto&`（C++17）**
-   ```cpp
-   for (const auto& [k, v] : mp) {
-       // 避免每次迭代拷贝 pair<const Key, T>
-   }
-   ```
+可以为类型定义 `operator<` 来提供默认顺序，也可以传入独立的比较器。需要多种排序方式时，独立比较器便于复用。比较器依赖的外部状态不能改变容器中已有键的相对顺序。
+
+## 八、范围查询与边界
+
+### 上下界取决于比较器
+
+设 `x` 是查询键，`e` 是容器中的某个键。以下操作均按**容器的遍历顺序**寻找第一个满足条件的位置，找不到时返回 `end()`。
+
+| 成员函数 | 一般条件 | 升序 `std::less<>` | 降序 `std::greater<>` |
+| --- | --- | --- | --- |
+| `lower_bound(x)` | `!comp(e, x)` | 第一个 `e >= x` | 第一个 `e <= x` |
+| `upper_bound(x)` | `comp(x, e)` | 第一个 `e > x` | 第一个 `e < x` |
+
+非 `const` 容器的这两个成员函数返回 `iterator`，`const` 容器的重载返回 `const_iterator`。`equal_range(x)` 同时返回两个边界，形成左闭右开区间。
+
+```text
+升序，查询 3
+元素        1     3     3     5     7     end
+                  ↑           ↑
+              lower_bound  upper_bound
+                  └── 两个 3 ──┘
+```
+
+- 查询不存在的 4，两个边界都指向 5，匹配区间为空。
+- 查询 9，两个边界都等于 `end()`。
+- 降序序列 `{9, 7, 5}` 查询 7，`lower_bound` 指向 7，`upper_bound` 指向 5。
+
+### 前驱、后继与区间删除
+
+下面使用默认升序，前驱和后继分别表示**严格小于**与**严格大于**查询值的最近元素。
+
+```cpp
+std::multiset<int> s{1, 3, 3, 5, 7};
+int x = 3;
+auto lo = s.lower_bound(x);
+auto hi = s.upper_bound(x);
+if (lo != s.begin())
+    std::cout << *std::prev(lo) << '\n'; // 1
+if (hi != s.end())
+    std::cout << *hi << '\n';            // 5
+
+int a = 3, b = 5;
+if (a <= b)
+    s.erase(s.lower_bound(a), s.upper_bound(b)); // 删除 [3, 5]，剩下 1、7
+```
+
+删除数值闭区间 `[a, b]` 时必须保证迭代器区间有效。若使用降序排列且 `a <= b`，应写成 `s.erase(s.lower_bound(b), s.upper_bound(a))`。参见 [bounds.cpp](example/bounds.cpp)。
+
+### 成员函数和通用算法有什么区别？
+
+| 写法 | 在有序 `set` 上的代价 | 匹配规则 |
+| --- | --- | --- |
+| `s.find(x)` | O(log n) | 使用容器的比较器判断等价 |
+| `std::find(s.begin(), s.end(), x)` | O(n) | 使用 `==` |
+| `s.lower_bound(x)` | O(log n) | 使用容器的比较器 |
+| `std::lower_bound(s.begin(), s.end(), x, s.key_comp())` | O(log n) 次比较，最多 O(n) 次迭代器移动 | 显式传入相同的比较器 |
+
+通用二分算法需要移动到区间中点，树的双向迭代器只能逐步移动。对 `set` / `map` 优先使用成员函数。对已排序的 `vector`，随机访问迭代器可以直接跳到中点，适合使用通用算法。
+
+## 九、接口复杂度
+
+下表适用于 `set`、`multiset`、`map`、`multimap`。`n` 表示当前元素数，`k` 表示等价项数或操作区间长度。假设一次键比较是常数开销，长字符串的比较还要考虑公共前缀长度。
+
+| 操作 | 时间复杂度 | 说明 |
+| --- | --- | --- |
+| `size()`、`empty()`、`begin()`、`end()` | O(1) | 不需要遍历 |
+| 普通单值 `insert`、`emplace` | O(log n) | 提示位置恰好是插入点的后继时，带提示插入可达均摊 O(1) |
+| `find`、`contains`、`lower_bound`、`upper_bound` | O(log n) | `contains` 从 C++20 起可用 |
+| `equal_range` | O(log n) | 仅定位边界，遍历结果另需 O(k) |
+| `count(key)` | O(log n + k) | 唯一键容器中 k 至多为 1 |
+| `map::at`、`map::operator[]` | O(log n) | `[]` 可能插入 |
+| `erase(key)` | O(log n + k) | 删除所有等价键 |
+| `erase(it)` | 均摊 O(1) | 已知有效位置，不含查找成本 |
+| `erase(first, last)` | O(log n + k) | 删除半开区间 |
+| 完整遍历、`clear()` | O(n) | 访问或销毁全部元素 |
+| 从 n 个元素的区间构造 | 一般 O(n log n)，按目标比较器排好序时 O(n) | 适用于区间构造函数 |
+
+例如 `multiset` 中有 10 万个相同的键，只想知道它们是否存在时优先用 `contains` 或 `find`。`count` 要给出准确数量，开销可能随匹配项数增长。
+
+## 十、搜索树与底层实现
+
+C++ 标准规定了排序、复杂度与迭代器等可观察行为，未指定这四种容器必须采用哪一种树。常见实现采用**红黑树**。下面用默认升序的二叉搜索树说明查找和遍历。
+
+```text
+          4
+        /   \
+       2     6
+      / \   / \
+     1   3 5   7
+```
+
+- **查找 5**：从 4 向右走到 6，再向左走到 5。每次比较都能排除一侧子树。
+- **中序遍历**：依次访问左子树、根、右子树，得到 `1 2 3 4 5 6 7`。允许重复键时，等价元素连续出现。
+- **退化问题**：对普通二叉搜索树依次插入 `1 2 3 4 5`，可能形成单链，查找最坏为 O(n)。
+
+### 红黑树怎样限制树高？
+
+常见定义中，每个节点为红或黑，根和空叶子（NIL）为黑色，红节点不能有红孩子，从任一节点到其各个后代空叶子的路径有相同数量的黑节点。由此可以推出树高至多为 `2 log₂(n + 1)`。插入或删除后，可通过旋转与重新着色恢复这些性质。
+
+AVL 树要求每个节点左右子树的高度差不超过 1，平衡条件更严格。两者都能提供对数级查找、插入和删除。红黑树在树高和更新时的平衡维护之间取得折中，节点式存储也便于在旋转时保留已有元素的地址。具体性能取决于实现和负载。
+
+### map 与 set 如何复用一棵树的实现？
+
+可以把**节点存什么**、**怎样取得键**和**是否允许等价键**分开设计：
+
+| 类型 | 节点中的元素 | 提取比较用的键 | 插入策略 |
+| --- | --- | --- | --- |
+| `set` | `Key` | 元素本身 | 唯一键 |
+| `multiset` | `Key` | 元素本身 | 允许等价键 |
+| `map` | `pair<const Key, T>` | `value.first` | 唯一键 |
+| `multimap` | `pair<const Key, T>` | `value.first` | 允许等价键 |
+
+这样查找、旋转、迭代器移动等逻辑就能共享。修改 `map` 的 `second` 不改变键之间的顺序，这也解释了为什么容器允许直接更新值。
+
+## 十一、C++17 与 C++20 实用接口
+
+| 版本 | 接口或语法 | 适用场景 |
+| --- | --- | --- |
+| C++17 | `auto [it, inserted]`、`const auto& [k, v]` | 接收插入结果、遍历键值对 |
+| C++17 | `try_emplace`、`insert_or_assign` | 分别表达“只在缺失时创建”和“写入或更新” |
+| C++17 | `extract`、`merge` | 取出节点改键、在兼容容器之间转移节点 |
+| C++20 | `contains` | 判断键是否存在 |
+| C++20 | `std::erase_if` | 按条件批量删除并返回删除数量 |
+
+### 改键时如何处理冲突？
+
+`extract` 把元素从容器取出，返回拥有该节点的句柄。`map` 的节点可以通过 `key()` 修改键，`set` 的节点通过 `value()` 修改值。对于唯一键容器，无提示的节点插入失败时，**返回结果的 `node` 仍持有未插入的节点**。直接丢弃返回结果会销毁该节点。
+
+```cpp
+std::map<std::string, int> scores{{"alice", 90}, {"bob", 85}};
+std::string target = "bob";
+auto node = scores.extract("alice");
+if (!node.empty()) {
+    node.key().swap(target); // target 现在保存原键 "alice"
+    auto result = scores.insert(std::move(node));
+    if (!result.inserted) {
+        result.node.key().swap(target);
+        scores.insert(std::move(result.node)); // 冲突时恢复原记录
+    }
+}
+// "alice" 和 "bob" 的分数均保持不变
+```
+
+[rename_key.cpp](example/rename_key.cpp) 覆盖新键冲突、原键不存在和改名成功三种情况。节点转移可以复用原来的节点。跨容器转移非空节点或使用 `merge` 时要保证分配器相等。
+
+### 合并与批量删除
+
+```cpp
+std::set<int> dest{1, 2};
+std::set<int> src{2, 3, 4};
+dest.merge(src); // dest = {1, 2, 3, 4}，冲突的 2 留在 src 中
+auto n = std::erase_if(dest, [](int x) { return x % 2 == 0; });
+// n == 2，dest = {1, 3}
+```
+
+## 十二、容器选型
+
+| 使用需求 | 首选 | 注意点 |
+| --- | --- | --- |
+| 顺序存放、随机访问 | `vector` | 已知规模可预留容量，编译期定长可用 `array` |
+| 频繁在两端增删 | `deque` | 不保证整体连续 |
+| 已知位置频繁增删，要求其他元素的迭代器稳定 | `list` | 先定位的成本可能高于增删本身 |
+| 去重并有序输出 | `set` | 去重规则由比较器决定 |
+| 保留重复项，还要查询前驱、后继 | `multiset` | 按键删除会删掉整组 |
+| 键唯一，要按键遍历或查询区间 | `map` | 只读时避免下标访问 |
+| 一个键对应多条独立记录 | `multimap` | 常用 `equal_range` 访问整组 |
+| 一个键对应一个可按下标访问的列表 | `map<Key, vector<T>>` | 组内可单独排序，注意 `vector` 扩容 |
+| 只需精确查找，无排序要求 | `unordered_set` 或 `unordered_map` | 自定义哈希和相等谓词必须一致 |
+| 批量构建、后续主要查询 | 已排序的 `vector` | 二分查找快，中间插入通常需要搬移元素 |
+
+最后一种方案适合静态整数集合。`std::unique` 会把保留项移到前部并返回新的逻辑末尾，需要再调用 `erase` 缩短容器。
+
+```cpp
+std::vector<int> v{4, 2, 4, 1};
+std::sort(v.begin(), v.end());
+v.erase(std::unique(v.begin(), v.end()), v.end()); // 1 2 4
+bool exists = std::binary_search(v.begin(), v.end(), 2); // true
+```
