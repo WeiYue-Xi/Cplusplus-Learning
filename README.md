@@ -19,6 +19,7 @@
 | 11 | [继承](Inherit/README.md) | 访问控制、构造与析构顺序、同名隐藏、菱形继承与组合 | [九个示例](Inherit/examples/) |
 | 12 | [多态](ploymorphism/README.md) | 静态与动态多态、虚函数重写、虚表与常见陷阱 | [四个示例](ploymorphism/examples/) |
 | 13 | [二叉查找树（BST）](binary_search_tree/) | 用父节点指针完成插入、按键查找、递归删除与中序遍历 | [BinarySearchTree.h](binary_search_tree/example/BinarySearchTree.h) |
+| 14 | [map 与 set](Map_And_Set/README.md) | 序列式与关联式容器对比、`set` 与 `map` 核心用法、自定义排序与严格弱序 | [知识点笔记](Map_And_Set/README.md) · [示例入口](Map_And_Set/main.cpp) |
 
 ## 目录结构与构建
 
@@ -27,7 +28,7 @@
 | 构建方式 | 章节目录 |
 | --- | --- |
 | CMake 3.20 或更高版本 | `Memory_Management/`、`CPPString/`、`priority_queue/` |
-| CMake 4.0 或更高版本 | `CppOutset/`、`List/`、`Stack_queue/`、`Inherit/`、`ploymorphism/`、`binary_search_tree/` |
+| CMake 4.0 或更高版本 | `CppOutset/`、`List/`、`Stack_queue/`、`Inherit/`、`ploymorphism/`、`binary_search_tree/`、`Map_And_Set/` |
 | 直接编译章节入口 `main.cpp` | `Classes_And_Objects/`、`Templates/`、`Vector/` |
 
 例如，在仓库根目录运行以下命令即可构建优先级队列示例。切换章节时，将两条命令中的 `priority_queue` 都换成目标目录名，避免不同章节共用构建缓存。
@@ -81,6 +82,6 @@ g++ -std=c++20 bst_demo.cpp -o bst_demo
 | `CppOutset/` | [WeiYue-Xi/CppOutset](https://github.com/WeiYue-Xi/CppOutset) | `c0df33c` |
 | `Classes_And_Objects/` | [WeiYue-Xi/Classes_And_Objects](https://github.com/WeiYue-Xi/Classes_And_Objects) | `67c1e80` |
 
-`Memory_Management/`、`Templates/`、`CPPString/`、`Vector/`、`List/`、`Stack_queue/`、`priority_queue/`、`Inherit/`、`ploymorphism/`、`binary_search_tree/` 是后续直接加入本仓库的章节。
+`Memory_Management/`、`Templates/`、`CPPString/`、`Vector/`、`List/`、`Stack_queue/`、`priority_queue/`、`Inherit/`、`ploymorphism/`、`binary_search_tree/`、`Map_And_Set/` 是后续直接加入本仓库的章节。
 
 源码和笔记保留在各自目录，类和对象笔记中的图片使用仓库内的相对路径。历史提交中的路径仍为原仓库路径，可通过 `git log --all --graph --oneline` 查看完整的合并历史。
