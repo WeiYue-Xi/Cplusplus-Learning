@@ -113,9 +113,9 @@
 3. 频繁在首尾两端增删：用 `std::deque`。
 4. 频繁在中间已知位置增删且要求迭代器长期不失效：用 `std::list`。
 5. 按 `Key` 快速查找 / 去重 / 计数：
-   - 不要求有序、不涉及范围查询 $\rightarrow$ `unordered_map` / `unordered_set`。
-   - 需要有序遍历、前驱后继或防止哈希被卡退化 $\rightarrow$ `map` / `set`。
-   - 静态数据批量构建后只查不改 $\rightarrow$ 可考虑 `std::vector` + `std::sort` + `std::lower_bound`。
+   - 不要求有序、不涉及范围查询 → `unordered_map` / `unordered_set`。
+   - 需要有序遍历、前驱后继或防止哈希被卡退化 → `map` / `set`。
+   - 静态数据批量构建后只查不改 → 可考虑 `std::vector` + `std::sort` + `std::lower_bound`（注意：不会自动去重，去重需配合 `std::unique` + `erase`；判断存在需检查 `it != v.end() && *it == key` 或用 `std::binary_search`，计数可用 `upper_bound - lower_bound`）。
 
 ---
 
