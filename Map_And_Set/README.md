@@ -7,7 +7,7 @@
 | 键 | `std::set<Key>` | `std::multiset<Key>` | `<set>` |
 | 键和值 | `std::map<Key, T>` | `std::multimap<Key, T>` | `<map>` |
 
-这四种容器都按比较器规定的顺序遍历。本文使用 **C++20**，较新接口标注了引入版本。正文中的代码片段省略了部分头文件和 `main`，完整程序见 [example/](example/)。
+这四种容器都按比较器规定的顺序遍历。本文使用 **C++20**，较新接口标注了引入版本。
 
 ## 目录
 
@@ -193,7 +193,7 @@ for (auto it = first; it != last; ++it)
     std::cout << it->second << '\n'; // C++、Algorithms 各占一行
 ```
 
-想退掉指定的一门课，先在 `[first, last)` 中找课名，再执行 `erase(it)`。直接调用 `erase(101)` 会删掉该学生的所有选课。参见 [courses.cpp](example/courses.cpp)。
+想退掉指定的一门课，先在 `[first, last)` 中找课名，再执行 `erase(it)`。直接调用 `erase(101)` 会删掉该学生的所有选课。
 
 ## 五、下标运算符
 
@@ -352,7 +352,7 @@ if (a <= b)
     s.erase(s.lower_bound(a), s.upper_bound(b)); // 删除 [3, 5]，剩下 1、7
 ```
 
-删除数值闭区间 `[a, b]` 时必须保证迭代器区间有效。若使用降序排列且 `a <= b`，应写成 `s.erase(s.lower_bound(b), s.upper_bound(a))`。参见 [bounds.cpp](example/bounds.cpp)。
+删除数值闭区间 `[a, b]` 时必须保证迭代器区间有效。若使用降序排列且 `a <= b`，应写成 `s.erase(s.lower_bound(b), s.upper_bound(a))`。
 
 ### 成员函数和通用算法有什么区别？
 
@@ -449,7 +449,7 @@ if (!node.empty()) {
 // "alice" 和 "bob" 的分数均保持不变
 ```
 
-[rename_key.cpp](example/rename_key.cpp) 覆盖新键冲突、原键不存在和改名成功三种情况。节点转移可以复用原来的节点。跨容器转移非空节点或使用 `merge` 时要保证分配器相等。
+节点转移可以复用原来的节点。跨容器转移非空节点或使用 `merge` 时要保证分配器相等。
 
 ### 合并与批量删除
 
