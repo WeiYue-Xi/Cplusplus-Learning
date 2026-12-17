@@ -197,7 +197,16 @@ for (auto it = first; it != last; ++it)
 
 ## 五、下标运算符
 
-### 为什么 ++counts[word] 能统计词频？
+### `map::operator[]` 返回什么？
+
+对 `std::map<Key, T>`，**`m[k]` 返回映射值的左值引用 `T&`**，它绑定到容器内键值对的 `second` 成员。两个重载的返回类型相同。
+
+```cpp
+mapped_type& operator[](const key_type& k); // 左值键
+mapped_type& operator[](key_type&& k);      // 右值键，C++11
+```
+
+`key_type` 是 `Key`，`mapped_type` 是 `T`。查找已有键时，`m[k]` 直接引用原值。键缺失时，容器先插入一条记录，再返回新值的引用。使用默认分配器时，新值按值初始化，例如 `int` 得到 0，`std::string` 得到空串。
 
 ```cpp
 std::map<std::string, int> counts;
@@ -206,18 +215,61 @@ std::map<std::string, int> counts;
 int n = counts["apple"]; // n == 0，此时 counts.size() == 2
 ```
 
-对于 `std::map<Key, T>`，C++17 起，左值键版本的行为可以用下面的成员函数示意：
+### 从 `insert` 的返回值推导 `operator[]`
+
+用普通单元素 `insert` 模拟左值键重载，可以看出返回的引用来自哪里。
 
 ```cpp
-T& operator[](const Key& key)
+mapped_type& operator[](const key_type& k)
 {
-    return try_emplace(key).first->second;
+    return (*((this->insert(std::make_pair(k, mapped_type()))).first)).second;
 }
 ```
 
-1. `try_emplace` 找到已有键或插入新键。使用默认分配器时，缺失键对应的 `T` 会被值初始化，例如 `int` 得到 0，`std::string` 得到空串。
-2. 返回结果的 `first` 是迭代器，`->second` 取出记录中的映射值。
-3. `operator[]` 返回 `T&`。表达式 `m[k]` 本身保留已有值，后面的赋值或自增才会改变它。
+把上面的 `return` 逐步展开，注意区分**插入结果**和**容器中的元素**这两层 `pair`。
+
+```cpp
+std::pair<iterator, bool> ret = this->insert(std::make_pair(k, mapped_type()));
+iterator it = ret.first;
+std::pair<const key_type, mapped_type>& entry = *it;
+return entry.second;
+```
+
+| 表达式 | 在 `std::map<std::string, int>` 中的含义 |
+| --- | --- |
+| `std::make_pair(k, mapped_type())` | 构造待插入的键值对，例如 `{"pear", 0}` |
+| `ret.first` | 指向新插入记录或已有记录的迭代器 |
+| `ret.second` | 是否插入了新记录，类型为 `bool` |
+| `*it` | 访问容器中的 `std::pair<const std::string, int>` |
+| `(*it).second` | 访问记录中存储计数的那个 `int`，等价于 `it->second` |
+
+当 `"pear"` 已经对应 2 时，插入 `{"pear", 0}` 会得到 `ret.second == false`，而 `ret.first` 仍指向 `{"pear", 2}`。因此两种插入结果都可以直接写成 `return ret.first->second;`。
+
+### 为什么函数返回后还能修改原值？
+
+在常见的红黑树实现中，节点保存键值对。局部变量 `ret` 和 `it` 在函数结束时销毁，节点仍由 `map` 持有。`entry` 通过 `&` 引用节点内的键值对，函数又以 `mapped_type&` 返回它的 `second`。如果把 `entry` 写成 `auto entry = *it;`，就会复制一份键值对，返回其成员的引用会产生悬空引用。
+
+```cpp
+std::map<std::string, int> scores{{"apple", 10}};
+auto copy = scores["apple"];  // int，保存当前值 10
+auto& ref = scores["apple"];  // int&，绑定到记录的 second
+ref = 20;
+scores["apple"] += 5;
+// copy == 10，ref == 25，scores.at("apple") == 25
+```
+
+插入其他键时，`ref` 保持有效。删除 `"apple"` 这条记录或销毁 `scores` 后，`ref` 失效。
+
+### C++17 起的等价写法
+
+`insert` 模拟版每次调用都会先构造 `mapped_type()`。C++17 起，左值键重载的行为等价于下面的写法，`try_emplace` 只在键缺失时构造映射值。
+
+```cpp
+mapped_type& operator[](const key_type& k)
+{
+    return this->try_emplace(k).first->second;
+}
+```
 
 因为 `[]` 可能插入，所以 `const map` 不能用它。使用默认分配器且 `T` 没有默认构造函数时，即使运行时键一定存在，`m[k]` 也可能无法编译。可改用 `at` 访问、`try_emplace` 构造或 `insert_or_assign` 写入。
 
