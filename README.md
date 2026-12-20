@@ -20,7 +20,7 @@
 | 12 | [多态](ploymorphism/README.md) | 静态与动态多态、虚函数重写、虚表与常见陷阱 | [四个示例](ploymorphism/examples/) |
 | 13 | [二叉查找树（BST）](binary_search_tree/) | 用父节点指针完成插入、按键查找、递归删除与中序遍历 | [BinarySearchTree.h](binary_search_tree/example/BinarySearchTree.h) |
 | 14 | [map 与 set](Map_And_Set/README.md) | 序列式与关联式容器对比、`set` 与 `map` 核心用法、自定义排序与严格弱序 | [知识点笔记](Map_And_Set/README.md) · [示例入口](Map_And_Set/main.cpp) |
-| 15 | [AVL 树](AVL_Tree/README.md) | 平衡因子与三叉链、插入回溯、LL/RR/LR/RL 四种旋转原理与实现要点 | [知识点笔记](AVL_Tree/README.md) · [进阶指南](AVL_Tree/ADVANCED.md) · [源码](AVL_Tree/src/AVLTree.h) · [示例入口](AVL_Tree/main.cpp) |
+| 15 | [AVL 树](AVL_Tree/README.md) | 平衡因子与三叉链、插入回溯、LL/RR/LR/RL 四种旋转原理与实现要点 | [知识点笔记](AVL_Tree/README.md) · [进阶指南](AVL_Tree/ADVANCED.md) · [流程图](AVL_Tree/FLOWCHART.md) · [源码](AVL_Tree/src/AVLTree.h) · [示例入口](AVL_Tree/main.cpp) |
 
 ## 目录结构与构建
 

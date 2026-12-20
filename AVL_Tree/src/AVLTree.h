@@ -36,15 +36,8 @@ class AVLTree {
 
 public:
     AVLTree() = default;
-
-    AVLTree(const AVLTree<K, V>& other) {
-        _root = _Copy(other._root, nullptr);
-    }
-
-    AVLTree<K, V>& operator=(AVLTree<K, V> other) {
-        std::swap(_root, other._root);
-        return *this;
-    }
+    AVLTree(const AVLTree<K, V>&) = delete;
+    AVLTree<K, V>& operator=(const AVLTree<K, V>&) = delete;
 
     ~AVLTree() {
         _Destroy(_root);
@@ -276,8 +269,10 @@ public:
         return _Size(_root);
     }
 
+    // 二叉树平衡性与 BST 合法性检测（O(N) 一次遍历完成）
     bool IsBalanceTree() const {
         if (_root && _root->_parent != nullptr) {
+            std::cout << "root->_parent error\n";
             return false;
         }
         int height = 0;
@@ -457,29 +452,17 @@ private:
         }
 
         int diff = rightHeight - leftHeight;
-        if (std::abs(diff) >= 2 || root->_bf != diff) {
+        if (std::abs(diff) >= 2) {
+            std::cout << root->_kv.first << " height diff error\n";
+            return false;
+        }
+        if (root->_bf != diff) {
+            std::cout << root->_kv.first << " balance factor error\n";
             return false;
         }
 
         height = std::max(leftHeight, rightHeight) + 1;
         return true;
-    }
-
-    static Node* _Copy(const Node* root, Node* parent) {
-        if (root == nullptr) {
-            return nullptr;
-        }
-        Node* newNode = new Node(root->_kv);
-        newNode->_bf = root->_bf;
-        newNode->_parent = parent;
-        try {
-            newNode->_left = _Copy(root->_left, newNode);
-            newNode->_right = _Copy(root->_right, newNode);
-        } catch (...) {
-            _Destroy(newNode);
-            throw;
-        }
-        return newNode;
     }
 
     static void _Destroy(Node* root) {
